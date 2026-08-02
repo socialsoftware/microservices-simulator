@@ -28,4 +28,8 @@ public final class SimulatorErrorMessage {
     public static final String CANNOT_MODIFY_INACTIVE_AGGREGATE = "Cannot update aggregate %d because it is INACTIVE.";
     public static final String CANNOT_COMMIT_CAUSAL = "Cannot commit causal transaction: %s";
 
+    public static final String NO_HANDLER_FOUND_FOR_COMMAND = "No @CommandHandler annotation found for command: %s";
+    public static final String MISSING_COMMAND_FOR_COMMAND_HANDLER = "Method annotated with @CommandHandler must declare exactly one Command parameter: %s";
+    public static final String DUPLICATE_COMMAND_HANDLER = "Duplicate @CommandHandler annotation found for command: %s";
+
 }

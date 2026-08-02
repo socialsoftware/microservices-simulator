@@ -15,7 +15,7 @@ public abstract class CommandHandler {
     @Transactional(isolation = Isolation.SERIALIZABLE)
     public Object handle(Command command) {
         if (commandHandlerDecorator != null) {
-            return commandHandlerDecorator.handle(command, this);
+            return commandHandlerDecorator.handle(command);
         }
         return handleDomainCommand(command);
     }

@@ -4,7 +4,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.Command;
-import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandHandler;
+import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandDispatcher;
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandHandlerDecorator;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.SagaUnitOfWork;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.SagaUnitOfWorkService;
@@ -22,7 +22,11 @@ public class SagaCommandHandler implements CommandHandlerDecorator {
     @Autowired
     private SagaUnitOfWorkService sagaUnitOfWorkService;
 
-    public Object handle(Command command, CommandHandler serviceCommandHandler) {
+    @Autowired
+    private CommandDispatcher dispatcher;
+
+    @Override
+    public Object handle(Command command) {
         if (command instanceof SagaCommand sagaCommand) {
             if (sagaCommand.getForbiddenStates() != null && !sagaCommand.getForbiddenStates().isEmpty()) {
                 sagaUnitOfWorkService.verifySagaState(sagaCommand.getRootAggregateId(), sagaCommand.getForbiddenStates());
@@ -32,8 +36,8 @@ public class SagaCommandHandler implements CommandHandlerDecorator {
         Object returnObject = switch (command) {
             case CommitSagaCommand commitSagaCommand -> handleCommitSaga(commitSagaCommand);
             case AbortSagaCommand abortSagaCommand -> handleAbortSaga(abortSagaCommand);
-            case SagaCommand sagaCommand -> serviceCommandHandler.handleDomainCommand(sagaCommand.getPayload());
-            default -> serviceCommandHandler.handleDomainCommand(command);
+            case SagaCommand sagaCommand -> dispatcher.dispatch(sagaCommand.getPayload());
+            default -> dispatcher.dispatch(command);
         };
 
         if (command instanceof SagaCommand sagaCommand && sagaCommand.getSemanticLock() != null) {

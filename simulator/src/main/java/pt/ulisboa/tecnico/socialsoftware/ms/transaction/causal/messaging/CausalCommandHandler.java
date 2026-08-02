@@ -4,7 +4,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.Command;
-import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandHandler;
+import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandDispatcher;
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandHandlerDecorator;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.causal.unitOfWork.CausalUnitOfWorkService;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.causal.unitOfWork.command.AbortCausalCommand;
@@ -23,16 +23,19 @@ public class CausalCommandHandler implements CommandHandlerDecorator {
     @Autowired
     private CausalUnitOfWorkService causalUnitOfWorkService;
 
+    @Autowired
+    private CommandDispatcher dispatcher;
+
     @Override
-    public Object handle(Command command, CommandHandler serviceCommandHandler) {
+    public Object handle(Command command) {
         return switch (command) {
             case CommitCausalCommand commitCausalCommand -> handleCommitCausal(commitCausalCommand);
             case PrepareCausalCommand prepareCausalCommand -> handlePrepareCausal(prepareCausalCommand);
             case AbortCausalCommand abortCausalCommand -> handleAbortCausal(abortCausalCommand);
             case GetConcurrentAggregateCommand getConcurrentAggregateCommand ->
-                    handleGetConcurrentAggregate(getConcurrentAggregateCommand, serviceCommandHandler);
-            case CausalCommand causalCommand -> serviceCommandHandler.handleDomainCommand(causalCommand.getPayload());
-            default -> serviceCommandHandler.handleDomainCommand(command);
+                    handleGetConcurrentAggregate(getConcurrentAggregateCommand);
+            case CausalCommand causalCommand -> dispatcher.dispatch(causalCommand.getPayload());
+            default -> dispatcher.dispatch(command);
         };
     }
 
@@ -54,10 +57,10 @@ public class CausalCommandHandler implements CommandHandlerDecorator {
         return null;
     }
 
-    private Object handleGetConcurrentAggregate(GetConcurrentAggregateCommand command, CommandHandler serviceCommandHandler) {
+    private Object handleGetConcurrentAggregate(GetConcurrentAggregateCommand command) {
         return causalUnitOfWorkService.getConcurrentAggregate(
                 command.getRootAggregateId(),
                 command.getVersion(),
-                serviceCommandHandler.getAggregateTypeName());
+                command.getAggregateType());
     }
 }

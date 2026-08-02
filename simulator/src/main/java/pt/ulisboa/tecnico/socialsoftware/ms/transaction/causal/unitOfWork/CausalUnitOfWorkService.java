@@ -127,9 +127,10 @@ public class CausalUnitOfWorkService extends UnitOfWorkService<CausalUnitOfWork>
 
                 Aggregate concurrentAggregate = null;
                 if (aggregateToWrite.getPrev() != null) {
-                    String serviceName = this.resolveServiceName(aggregateToWrite.getAggregateType());
+                    String serviceName = resolveServiceName(aggregateToWrite.getAggregateType());
                     GetConcurrentAggregateCommand command = new GetConcurrentAggregateCommand(
-                            aggregateToWrite.getAggregateId(), serviceName, aggregateToWrite.getPrev().getVersion());
+                            aggregateToWrite.getAggregateId(), serviceName, aggregateToWrite.getPrev().getVersion(),
+                            resolveAggregateTypeName(aggregateToWrite.getAggregateType()));
                     concurrentAggregate = (Aggregate) commandGateway.send(command);
                 }
 
@@ -272,12 +273,16 @@ public class CausalUnitOfWorkService extends UnitOfWorkService<CausalUnitOfWork>
 
     @Override
     protected String resolveServiceName(String aggregateType) {
-        String stripped = aggregateType.replace("Causal", "");
+        String stripped = resolveAggregateTypeName(aggregateType);
         String result = Character.toLowerCase(stripped.charAt(0)) + stripped.substring(1);
         if (result.chars().anyMatch(Character::isUpperCase)) {
             logger.warn("Potential bad service name resolution for aggregate type {}: {}", aggregateType, result);
         }
         return result;
+    }
+
+    protected String resolveAggregateTypeName(String aggregateType) {
+        return aggregateType.replace("Causal", "");
     }
 
 }
