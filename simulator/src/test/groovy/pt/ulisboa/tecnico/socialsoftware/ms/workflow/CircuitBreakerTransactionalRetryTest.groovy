@@ -16,6 +16,7 @@ import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.jdbc.datasource.DataSourceTransactionManager
 import org.springframework.jdbc.datasource.DriverManagerDataSource
+import org.springframework.stereotype.Service
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.TestPropertySource
 import org.springframework.test.util.ReflectionTestUtils
@@ -26,8 +27,11 @@ import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import pt.ulisboa.tecnico.socialsoftware.ms.SpockTest
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.Command
-import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandHandler
+import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandDispatcher
+import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandHandlerRegistry
+import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandProcessor
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.MessagingObjectMapperProvider
+import pt.ulisboa.tecnico.socialsoftware.ms.messaging.api.CommandHandler
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.local.LocalCommandGateway
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.local.LocalCommandService
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.SagaUnitOfWork
@@ -140,8 +144,23 @@ class CircuitBreakerTransactionalRetryTest extends SpockTest {
         }
 
         @Bean
-        LocalCommandService localCommandService(ApplicationContext applicationContext, MessagingObjectMapperProvider mapperProvider) {
-            return new LocalCommandService(applicationContext, mapperProvider)
+        LocalCommandService localCommandService(CommandProcessor commandProcessor, MessagingObjectMapperProvider mapperProvider) {
+            return new LocalCommandService(commandProcessor, mapperProvider)
+        }
+
+        @Bean
+        CommandHandlerRegistry commandHandlerRegistry(ApplicationContext applicationContext) {
+            return new CommandHandlerRegistry(applicationContext)
+        }
+
+        @Bean
+        CommandDispatcher commandDispatcher(CommandHandlerRegistry registry) {
+            return new CommandDispatcher(registry)
+        }
+
+        @Bean
+        CommandProcessor commandProcessor(CommandDispatcher dispatcher) {
+            return new CommandProcessor(dispatcher)
         }
 
         @Bean
@@ -168,68 +187,63 @@ class CircuitBreakerTransactionalRetryTest extends SpockTest {
         }
 
         @Bean
-        CommandHandler txBoundaryCommandHandler() {
-            return new CommandHandler() {
-                @Override
-                String getAggregateTypeName() {
-                    return "test"
-                }
-
-                @Override
-                Object handleDomainCommand(Command command) {
-                    txBoundaryTransactionActivePerAttempt.add(TransactionSynchronizationManager.isActualTransactionActive())
-                    def attempt = txBoundaryAttempts.incrementAndGet()
-                    if (attempt == 1) {
-                        throw new RuntimeException("transient handler failure")
-                    }
-                    return "tx-ok"
-                }
-            }
+        TxBoundaryTestService txBoundaryTestService() {
+            return new TxBoundaryTestService()
         }
 
         @Bean
-        CommandHandler versionCommandHandler() {
-            return new CommandHandler() {
-                @Override
-                String getAggregateTypeName() {
-                    return "Version"
-                }
-
-                @Override
-                Object handleDomainCommand(Command command) {
-                    if (command instanceof IncrementVersionCommand) {
-                        def attempt = versionIncrementAttempts.incrementAndGet()
-                        if (attempt == 1) {
-                            throw new RuntimeException("transient version failure")
-                        }
-                        return 101L
-                    }
-                    throw new RuntimeException("Unsupported version command in test: " + command.getClass().getSimpleName())
-                }
-            }
+        VersionTestService versionTestService() {
+            return new VersionTestService()
         }
 
         @Bean
-        CommandHandler executionCommandHandler() {
-            return new CommandHandler() {
-                @Override
-                String getAggregateTypeName() {
-                    return "SagaExecution"
-                }
+        SagaExecutionTestService sagaExecutionTestService() {
+            return new SagaExecutionTestService()
+        }
+    }
+    
+    static class TxBoundaryCommand extends Command {
+        TxBoundaryCommand() { super(null, "txBoundary", null) }
+    }
 
-                @Override
-                Object handleDomainCommand(Command command) {
-                    if (command instanceof CommitSagaCommand) {
-                        sagaCommitTransactionActivePerAttempt.add(TransactionSynchronizationManager.isActualTransactionActive())
-                        def attempt = sagaCommitAttempts.incrementAndGet()
-                        if (attempt == 1) {
-                            throw new RuntimeException("transient commit failure")
-                        }
-                        return null
-                    }
-                    throw new RuntimeException("Unsupported execution command in test: " + command.getClass().getSimpleName())
-                }
+    @Service
+    static class TxBoundaryTestService {
+
+        @CommandHandler
+        Object txBoundary(TxBoundaryCommand command) {
+            TransactionalRetryConfig.txBoundaryTransactionActivePerAttempt.add(TransactionSynchronizationManager.isActualTransactionActive())
+            def attempt = TransactionalRetryConfig.txBoundaryAttempts.incrementAndGet()
+            if (attempt == 1) {
+                throw new RuntimeException("transient handler failure")
             }
+            return "tx-ok"
+        }
+    }
+
+    @Service
+    static class VersionTestService {
+
+        @CommandHandler
+        Object incrementVersion(IncrementVersionCommand command) {
+            def attempt = TransactionalRetryConfig.versionIncrementAttempts.incrementAndGet()
+            if (attempt == 1) {
+                throw new RuntimeException("transient version failure")
+            }
+            return 101L
+        }
+    }
+
+    @Service
+    static class SagaExecutionTestService {
+
+        @CommandHandler
+        Object commitSaga(CommitSagaCommand command) {
+            TransactionalRetryConfig.sagaCommitTransactionActivePerAttempt.add(TransactionSynchronizationManager.isActualTransactionActive())
+            def attempt = TransactionalRetryConfig.sagaCommitAttempts.incrementAndGet()
+            if (attempt == 1) {
+                throw new RuntimeException("transient commit failure")
+            }
+            return null
         }
     }
 
@@ -248,11 +262,11 @@ class CircuitBreakerTransactionalRetryTest extends SpockTest {
 
         @Transactional(isolation = Isolation.SERIALIZABLE)
         Object invokeHandlerWithinTransaction() {
-            return localCommandGateway.send(new Command(null, "txBoundary", null))
+            return localCommandGateway.send(new TxBoundaryCommand())
         }
 
         Object invokeHandlerWithoutOuterTransaction() {
-            return localCommandGateway.send(new Command(null, "txBoundary", null))
+            return localCommandGateway.send(new TxBoundaryCommand())
         }
 
         @Transactional(isolation = Isolation.SERIALIZABLE)

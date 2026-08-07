@@ -15,13 +15,17 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.ApplicationContext
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.stereotype.Service
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.TestPropertySource
 import pt.ulisboa.tecnico.socialsoftware.ms.SpockTest
 import pt.ulisboa.tecnico.socialsoftware.ms.exception.SimulatorException
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.Command
-import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandHandler
+import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandDispatcher
+import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandHandlerRegistry
+import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandProcessor
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.MessagingObjectMapperProvider
+import pt.ulisboa.tecnico.socialsoftware.ms.messaging.api.CommandHandler
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.local.LocalCommandGateway
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.local.LocalCommandService
 
@@ -55,7 +59,7 @@ class CircuitBreakerTest extends SpockTest {
 
     def "retry mechanism retries on RuntimeException"() {
         given:
-        def command = new Command(null, "retryable", null)
+        def command = new RetryableCommand()
 
         when:
         def failureCount = 0
@@ -72,7 +76,7 @@ class CircuitBreakerTest extends SpockTest {
 
     def "retry mechanism retries on RuntimeException with sendAsync"() {
         given:
-        def command = new Command(null, "retryable", null)
+        def command = new RetryableCommand()
 
         when:
         def failureCount = 0
@@ -90,7 +94,7 @@ class CircuitBreakerTest extends SpockTest {
 
     def "retry mechanism does not retry on SimulatorException"() {
         given:
-        def command = new Command(null, "simulatorException", null)
+        def command = new SimulatorExceptionCommand()
 
         when:
         def failureCount = 0
@@ -107,7 +111,7 @@ class CircuitBreakerTest extends SpockTest {
 
     def "retry mechanism does not retry on SimulatorException with sendAsync"() {
         given:
-        def command = new Command(null, "simulatorException", null)
+        def command = new SimulatorExceptionCommand()
 
         when:
         def failureCount = 0
@@ -125,7 +129,7 @@ class CircuitBreakerTest extends SpockTest {
 
     def "retry mechanism succeeds after retries"() {
         given:
-        def command = new Command(null, "eventuallySucceeds", null)
+        def command = new EventuallySucceedsCommand()
 
         when:
         def result = localCommandGateway.send(command)
@@ -137,7 +141,7 @@ class CircuitBreakerTest extends SpockTest {
 
     def "retry mechanism succeeds after retries with sendAsync"() {
         given:
-        def command = new Command(null, "eventuallySucceeds", null)
+        def command = new EventuallySucceedsCommand()
 
         when:
         def result = localCommandGateway.sendAsync(command).get()
@@ -149,7 +153,7 @@ class CircuitBreakerTest extends SpockTest {
 
     def "retry metrics are recorded correctly"() {
         given:
-        def command = new Command(null, "retryable", null)
+        def command = new RetryableCommand()
 
         when:
         try {
@@ -162,7 +166,7 @@ class CircuitBreakerTest extends SpockTest {
 
     def "exponential backoff increases wait time between retries"() {
         given:
-        def command = new Command(null, "timed", null)
+        def command = new TimedCommand()
 
         when:
         try {
@@ -215,8 +219,8 @@ class CircuitBreakerTest extends SpockTest {
         }
 
         @Bean
-        LocalCommandService localCommandService(ApplicationContext applicationContext, MessagingObjectMapperProvider mapperProvider) {
-            return new LocalCommandService(applicationContext, mapperProvider)
+        LocalCommandService localCommandService(CommandProcessor commandProcessor, MessagingObjectMapperProvider mapperProvider) {
+            return new LocalCommandService(commandProcessor, mapperProvider)
         }
 
         @Bean
@@ -225,82 +229,86 @@ class CircuitBreakerTest extends SpockTest {
         }
 
         @Bean
-        CommandHandler retryableCommandHandler() {
-            return new CommandHandler() {
-                @Override
-                public String getAggregateTypeName() { return "test" }
-
-                @Override
-                public Object handleDomainCommand(Command command) {
-                    retryableAttempts.incrementAndGet()
-                    throw new RuntimeException("Simulated retriable failure")
-                }
-            }
+        CommandHandlerRegistry commandHandlerRegistry(ApplicationContext applicationContext) {
+            return new CommandHandlerRegistry(applicationContext)
         }
 
         @Bean
-        CommandHandler simulatorExceptionCommandHandler() {
-            return new CommandHandler() {
-                @Override
-                public String getAggregateTypeName() { return "test" }
-
-                @Override
-                public Object handleDomainCommand(Command command) {
-                    simulatorExceptionAttempts.incrementAndGet()
-                    throw new SimulatorException("Should not retry")
-                }
-            }
+        CommandDispatcher commandDispatcher(CommandHandlerRegistry registry) {
+            return new CommandDispatcher(registry)
         }
 
         @Bean
-        CommandHandler eventuallySucceedsCommandHandler() {
-            return new CommandHandler() {
-                @Override
-                public String getAggregateTypeName() { return "test" }
-
-                @Override
-                public Object handleDomainCommand(Command command) {
-                    def attempts = eventuallySucceedsAttempts.incrementAndGet()
-                    if (attempts < 3) {
-                        throw new RuntimeException("Temporary failure")
-                    }
-                    return "Success after retries"
-                }
-            }
+        CommandProcessor commandProcessor(CommandDispatcher dispatcher) {
+            return new CommandProcessor(dispatcher)
         }
 
         @Bean
-        CommandHandler slowCommandHandler() {
-            return new CommandHandler() {
-                @Override
-                public String getAggregateTypeName() { return "test" }
+        RetryTestService retryTestService() {
+            return new RetryTestService()
+        }
+    }
 
-                @Override
-                public Object handleDomainCommand(Command command) {
-                    slowAttempts.incrementAndGet()
-                    try {
-                        Thread.sleep(3000)
-                    } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt()
-                    }
-                    return "Should not reach here"
-                }
-            }
+    static class RetryableCommand extends Command {
+        RetryableCommand() { super(null, "test", null) }
+    }
+
+    static class SimulatorExceptionCommand extends Command {
+        SimulatorExceptionCommand() { super(null, "test", null) }
+    }
+
+    static class EventuallySucceedsCommand extends Command {
+        EventuallySucceedsCommand() { super(null, "test", null) }
+    }
+
+    static class SlowCommand extends Command {
+        SlowCommand() { super(null, "test", null) }
+    }
+
+    static class TimedCommand extends Command {
+        TimedCommand() { super(null, "test", null) }
+    }
+
+    @Service
+    static class RetryTestService {
+
+        @CommandHandler
+        static Object retryable(RetryableCommand command) {
+            LocalBeanConfiguration.retryableAttempts.incrementAndGet()
+            throw new RuntimeException("Simulated retriable failure")
         }
 
-        @Bean
-        CommandHandler timedCommandHandler() {
-            return new CommandHandler() {
-                @Override
-                public String getAggregateTypeName() { return "test" }
+        @CommandHandler
+        static Object simulatorException(SimulatorExceptionCommand command) {
+            LocalBeanConfiguration.simulatorExceptionAttempts.incrementAndGet()
+            throw new SimulatorException("Should not retry")
+        }
 
-                @Override
-                public Object handleDomainCommand(Command command) {
-                    timedAttempts.incrementAndGet()
-                    timedTimestamps.add(System.currentTimeMillis())
-                    throw new RuntimeException("Timed failure")
-                }
+        @CommandHandler
+        static Object eventuallySucceeds(EventuallySucceedsCommand command) {
+            def attempts = LocalBeanConfiguration.eventuallySucceedsAttempts.incrementAndGet()
+            if (attempts < 3) {
+                throw new RuntimeException("Temporary failure")
             }
+            return "Success after retries"
+        }
+
+        @CommandHandler
+        static Object slow(SlowCommand command) {
+            LocalBeanConfiguration.slowAttempts.incrementAndGet()
+            try {
+                Thread.sleep(3000)
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt()
+            }
+            return "Should not reach here"
+        }
+
+        @CommandHandler
+        static Object timed(TimedCommand command) {
+            LocalBeanConfiguration.timedAttempts.incrementAndGet()
+            LocalBeanConfiguration.timedTimestamps.add(System.currentTimeMillis())
+            throw new RuntimeException("Timed failure")
         }
     }
 }
