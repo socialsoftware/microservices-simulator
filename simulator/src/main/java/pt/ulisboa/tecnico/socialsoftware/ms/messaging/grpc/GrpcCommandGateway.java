@@ -30,6 +30,7 @@ public class GrpcCommandGateway extends CommandGateway {
     private final DiscoveryClient discoveryClient;
     private final Environment environment;
     private final ObjectMapper objectMapper;
+    private final CommandProcessor commandProcessor;
 
     @Value("${grpc.fallback-service:}")
     private String fallbackService;
@@ -42,11 +43,13 @@ public class GrpcCommandGateway extends CommandGateway {
             RetryRegistry retryRegistry,
             DiscoveryClient discoveryClient,
             Environment environment,
-            MessagingObjectMapperProvider mapperProvider) {
+            MessagingObjectMapperProvider mapperProvider,
+            CommandProcessor commandProcessor) {
         super(applicationContext, retryRegistry);
         this.discoveryClient = discoveryClient;
         this.environment = environment;
         this.objectMapper = mapperProvider.newMapper();
+        this.commandProcessor = commandProcessor;
     }
 
     @PostConstruct
@@ -76,12 +79,10 @@ public class GrpcCommandGateway extends CommandGateway {
         String appName = applicationContext.getEnvironment().getProperty("spring.application.name");
         String service = command.getServiceName();
 
-        // If a local CommandHandler bean exists for this service, dispatch locally
-        String handlerBeanName = command.getServiceName() + "CommandHandler";
-        if (service.equals(appName) && applicationContext.containsBean(handlerBeanName)) {
-            CommandHandler handler = (CommandHandler) applicationContext.getBean(handlerBeanName);
+        // The target service is this application, so there is no need to go over the wire
+        if (service.equals(appName)) {
             logger.info("Dispatching command locally: " + command.getClass().getSimpleName());
-            return handler.handle(command);
+            return commandProcessor.process(command);
         }
 
         String correlationId = UUID.randomUUID().toString();

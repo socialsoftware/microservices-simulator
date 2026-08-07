@@ -4,14 +4,13 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cloud.stream.function.StreamBridge;
-import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Profile;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.stereotype.Component;
 import pt.ulisboa.tecnico.socialsoftware.ms.exception.SimulatorException;
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.Command;
-import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandHandler;
+import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandProcessor;
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandResponse;
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.MessagingObjectMapperProvider;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.unitOfWork.UnitOfWork;
@@ -23,14 +22,14 @@ import java.util.logging.Logger;
 public class StreamCommandService {
 
     private static final Logger logger = Logger.getLogger(StreamCommandService.class.getName());
-    private final ApplicationContext applicationContext;
+    private final CommandProcessor commandProcessor;
     private final StreamBridge streamBridge;
     private final ObjectMapper objectMapper;
 
     @Autowired
-    public StreamCommandService(ApplicationContext applicationContext, StreamBridge streamBridge,
+    public StreamCommandService(CommandProcessor commandProcessor, StreamBridge streamBridge,
                                 MessagingObjectMapperProvider mapperProvider) {
-        this.applicationContext = applicationContext;
+        this.commandProcessor = commandProcessor;
         this.streamBridge = streamBridge;
         this.objectMapper = mapperProvider.newMapper();
     }
@@ -63,16 +62,8 @@ public class StreamCommandService {
         logger.info("Handling command for service: " + command.getServiceName() +
                 " with correlation ID: " + correlationId);
 
-        CommandHandler handler;
         try {
-            handler = (CommandHandler) applicationContext.getBean(command.getServiceName() + "CommandHandler");
-        } catch (Exception e) {
-            logger.severe("Failed to find command handler for service: " + command.getServiceName());
-            return;
-        }
-
-        try {
-            Object result = handler.handle(command);
+            Object result = commandProcessor.process(command);
             sendResponse(correlationId, result, command.getUnitOfWork(), replyTo, null);
         } catch (SimulatorException e) {
             logger.warning("Command handling error: " + e.getMessage());

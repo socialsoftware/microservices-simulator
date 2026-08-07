@@ -21,16 +21,19 @@ public class StreamCommandGateway extends CommandGateway {
     private final StreamBridge streamBridge;
     private final CommandResponseAggregator responseAggregator;
     private final ObjectMapper msgMapper;
+    private final CommandProcessor commandProcessor;
 
     @Autowired
     public StreamCommandGateway(StreamBridge streamBridge,
             CommandResponseAggregator responseAggregator,
             MessagingObjectMapperProvider mapperProvider,
-            ApplicationContext applicationContext, RetryRegistry retryRegistry) {
+            ApplicationContext applicationContext, RetryRegistry retryRegistry,
+            CommandProcessor commandProcessor) {
         super(applicationContext, retryRegistry);
         this.streamBridge = streamBridge;
         this.responseAggregator = responseAggregator;
         this.msgMapper = mapperProvider.newMapper();
+        this.commandProcessor = commandProcessor;
     }
 
     @Override
@@ -39,13 +42,10 @@ public class StreamCommandGateway extends CommandGateway {
         String appName = applicationContext.getEnvironment().getProperty("spring.application.name");
         String service = command.getServiceName() != null ? command.getServiceName() : "";
 
-        // If appName equals service and a local CommandHandler bean exists, dispatch
-        // locally
-        String handlerBeanName = command.getServiceName() + "CommandHandler";
-        if (service.equals(appName) && applicationContext.containsBean(handlerBeanName)) {
-            CommandHandler handler = (CommandHandler) applicationContext.getBean(handlerBeanName);
+        // The target service is this application, so there is no need to go over the wire
+        if (service.equals(appName)) {
             logger.info("Dispatching command locally: " + command.getClass().getSimpleName());
-            return handler.handle(command);
+            return commandProcessor.process(command);
         }
 
         String destination = service + "-command-channel";

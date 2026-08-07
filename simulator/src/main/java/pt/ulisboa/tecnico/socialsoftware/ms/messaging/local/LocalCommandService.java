@@ -3,12 +3,11 @@ package pt.ulisboa.tecnico.socialsoftware.ms.messaging.local;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 import pt.ulisboa.tecnico.socialsoftware.ms.exception.SimulatorException;
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.Command;
-import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandHandler;
+import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandProcessor;
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandResponse;
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.MessagingObjectMapperProvider;
 
@@ -21,12 +20,12 @@ public class LocalCommandService {
 
     private static final Logger logger = Logger.getLogger(LocalCommandService.class.getName());
 
-    private final ApplicationContext applicationContext;
+    private final CommandProcessor commandProcessor;
     private final ObjectMapper objectMapper;
 
     @Autowired
-    public LocalCommandService(ApplicationContext applicationContext, MessagingObjectMapperProvider mapperProvider) {
-        this.applicationContext = applicationContext;
+    public LocalCommandService(CommandProcessor commandProcessor, MessagingObjectMapperProvider mapperProvider) {
+        this.commandProcessor = commandProcessor;
         this.objectMapper = mapperProvider.newMapper();
     }
 
@@ -65,16 +64,7 @@ public class LocalCommandService {
     }
 
     public Object send(Command command) {
-        CommandHandler handler;
-
-        try {
-            handler = (CommandHandler) applicationContext.getBean(command.getServiceName() + "CommandHandler");
-        } catch (Exception e) {
-            logger.severe("Failed to find command handler for service: " + command.getServiceName());
-            throw new RuntimeException("Failed to find command handler", e);
-        }
-
-        logger.info("Delegating local command to handler for service: " + command.getServiceName());
-        return handler.handle(command);
+        logger.info("Delegating local command to processor: " + command.getClass().getSimpleName());
+        return commandProcessor.process(command);
     }
 }

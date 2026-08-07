@@ -4,7 +4,6 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.grpc.stub.StreamObserver;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 import pt.ulisboa.tecnico.socialsoftware.ms.exception.SimulatorException;
@@ -12,7 +11,7 @@ import pt.ulisboa.tecnico.socialsoftware.ms.grpc.CommandReply;
 import pt.ulisboa.tecnico.socialsoftware.ms.grpc.CommandRequest;
 import pt.ulisboa.tecnico.socialsoftware.ms.grpc.CommandServiceGrpc;
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.Command;
-import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandHandler;
+import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandProcessor;
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandResponse;
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.MessagingObjectMapperProvider;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.unitOfWork.UnitOfWork;
@@ -24,12 +23,12 @@ import java.util.logging.Logger;
 public class GrpcCommandService extends CommandServiceGrpc.CommandServiceImplBase {
     private static final Logger logger = Logger.getLogger(GrpcCommandService.class.getName());
 
-    private final ApplicationContext applicationContext;
+    private final CommandProcessor commandProcessor;
     private final ObjectMapper objectMapper;
 
     @Autowired
-    public GrpcCommandService(ApplicationContext applicationContext, MessagingObjectMapperProvider mapperProvider) {
-        this.applicationContext = applicationContext;
+    public GrpcCommandService(CommandProcessor commandProcessor, MessagingObjectMapperProvider mapperProvider) {
+        this.commandProcessor = commandProcessor;
         this.objectMapper = mapperProvider.newMapper();
     }
 
@@ -48,19 +47,10 @@ public class GrpcCommandService extends CommandServiceGrpc.CommandServiceImplBas
 
         logger.info("Received gRPC command for service: " + command.getServiceName());
 
-        CommandHandler handler;
-        try {
-            handler = (CommandHandler) applicationContext.getBean(command.getServiceName() + "CommandHandler");
-        } catch (Exception e) {
-            logger.severe("Failed to find command handler for service: " + command.getServiceName());
-            sendResponse(correlationId, null, null, responseObserver, e);
-            return;
-        }
-
-        logger.info("Delegating gRPC command to handler for service: " + command.getServiceName());
+        logger.info("Delegating gRPC command to processor: " + command.getClass().getSimpleName());
 
         try {
-            Object result = handler.handle(command);
+            Object result = commandProcessor.process(command);
             sendResponse(correlationId, result, command.getUnitOfWork(), responseObserver, null);
         } catch (SimulatorException e) {
             logger.warning("Command handling error: " + e.getMessage());
