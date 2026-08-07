@@ -4,7 +4,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.Command;
-import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandDispatcher;
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandHandlerDecorator;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.causal.unitOfWork.CausalUnitOfWorkService;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.causal.unitOfWork.command.AbortCausalCommand;
@@ -12,6 +11,7 @@ import pt.ulisboa.tecnico.socialsoftware.ms.transaction.causal.unitOfWork.comman
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.causal.unitOfWork.command.GetConcurrentAggregateCommand;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.causal.unitOfWork.command.PrepareCausalCommand;
 
+import java.util.function.Function;
 import java.util.logging.Logger;
 
 @Component
@@ -23,19 +23,16 @@ public class CausalCommandHandler implements CommandHandlerDecorator {
     @Autowired
     private CausalUnitOfWorkService causalUnitOfWorkService;
 
-    @Autowired
-    private CommandDispatcher dispatcher;
-
     @Override
-    public Object handle(Command command) {
+    public Object handle(Command command, Function<Command, Object> handleCommandCallback) {
         return switch (command) {
             case CommitCausalCommand commitCausalCommand -> handleCommitCausal(commitCausalCommand);
             case PrepareCausalCommand prepareCausalCommand -> handlePrepareCausal(prepareCausalCommand);
             case AbortCausalCommand abortCausalCommand -> handleAbortCausal(abortCausalCommand);
             case GetConcurrentAggregateCommand getConcurrentAggregateCommand ->
                     handleGetConcurrentAggregate(getConcurrentAggregateCommand);
-            case CausalCommand causalCommand -> dispatcher.dispatch(causalCommand.getPayload());
-            default -> dispatcher.dispatch(command);
+            case CausalCommand causalCommand -> handleCommandCallback.apply(causalCommand.getPayload());
+            default -> handleCommandCallback.apply(command);
         };
     }
 

@@ -20,7 +20,7 @@ public class CommandProcessor {
     @Transactional(isolation = Isolation.SERIALIZABLE)
     public Object process(Command command) {
         if (decorator != null) {
-            return decorator.handle(command);
+            return decorator.handle(command, dispatcher::dispatch);
         }
         return dispatcher.dispatch(command);
     }

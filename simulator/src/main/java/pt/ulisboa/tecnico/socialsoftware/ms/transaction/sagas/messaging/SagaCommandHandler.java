@@ -4,13 +4,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.Command;
-import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandDispatcher;
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandHandlerDecorator;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.SagaUnitOfWork;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.SagaUnitOfWorkService;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.command.AbortSagaCommand;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.command.CommitSagaCommand;
 
+import java.util.function.Function;
 import java.util.logging.Logger;
 
 @Component
@@ -22,11 +22,8 @@ public class SagaCommandHandler implements CommandHandlerDecorator {
     @Autowired
     private SagaUnitOfWorkService sagaUnitOfWorkService;
 
-    @Autowired
-    private CommandDispatcher dispatcher;
-
     @Override
-    public Object handle(Command command) {
+    public Object handle(Command command, Function<Command, Object> handleCommandCallback) {
         if (command instanceof SagaCommand sagaCommand) {
             if (sagaCommand.getForbiddenStates() != null && !sagaCommand.getForbiddenStates().isEmpty()) {
                 sagaUnitOfWorkService.verifySagaState(sagaCommand.getRootAggregateId(), sagaCommand.getForbiddenStates());
@@ -36,8 +33,8 @@ public class SagaCommandHandler implements CommandHandlerDecorator {
         Object returnObject = switch (command) {
             case CommitSagaCommand commitSagaCommand -> handleCommitSaga(commitSagaCommand);
             case AbortSagaCommand abortSagaCommand -> handleAbortSaga(abortSagaCommand);
-            case SagaCommand sagaCommand -> dispatcher.dispatch(sagaCommand.getPayload());
-            default -> dispatcher.dispatch(command);
+            case SagaCommand sagaCommand -> handleCommandCallback.apply(sagaCommand.getPayload());
+            default -> handleCommandCallback.apply(command);
         };
 
         if (command instanceof SagaCommand sagaCommand && sagaCommand.getSemanticLock() != null) {

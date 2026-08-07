@@ -7,6 +7,11 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ulisboa.tecnico.socialsoftware.ms.exception.SimulatorErrorMessage;
 import pt.ulisboa.tecnico.socialsoftware.ms.exception.SimulatorException;
+import pt.ulisboa.tecnico.socialsoftware.ms.messaging.api.CommandHandler;
+import pt.ulisboa.tecnico.socialsoftware.ms.versioning.command.DecrementVersionCommand;
+import pt.ulisboa.tecnico.socialsoftware.ms.versioning.command.GetNextVersionCommand;
+import pt.ulisboa.tecnico.socialsoftware.ms.versioning.command.GetVersionCommand;
+import pt.ulisboa.tecnico.socialsoftware.ms.versioning.command.IncrementVersionCommand;
 
 import java.util.Optional;
 
@@ -58,5 +63,29 @@ public class CentralizedVersionService implements IVersionService {
         Version version = versionRepository.findAll().stream().findAny()
                 .orElseThrow(() -> new SimulatorException(SimulatorErrorMessage.VERSION_MANAGER_DOES_NOT_EXIST));
         version.decrementVersion();
+    }
+
+    @CommandHandler
+    @Transactional(isolation = Isolation.SERIALIZABLE)
+    public Long handleGetVersion(GetVersionCommand command) {
+        return getVersionNumber();
+    }
+
+    @CommandHandler
+    @Transactional(isolation = Isolation.SERIALIZABLE)
+    public Long handleGetNextVersion(GetNextVersionCommand command) {
+        return getNextVersionNumber();
+    }
+
+    @CommandHandler
+    @Transactional(isolation = Isolation.SERIALIZABLE)
+    public Long handleIncrementVersion(IncrementVersionCommand command) {
+        return incrementAndGetVersionNumber();
+    }
+
+    @CommandHandler
+    @Transactional(isolation = Isolation.SERIALIZABLE)
+    public void handleDecrementVersion(DecrementVersionCommand command) {
+        decrementVersionNumber();
     }
 }
