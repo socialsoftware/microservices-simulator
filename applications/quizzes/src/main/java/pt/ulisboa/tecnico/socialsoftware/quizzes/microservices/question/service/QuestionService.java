@@ -100,7 +100,7 @@ public class QuestionService {
     @Transactional(isolation = Isolation.SERIALIZABLE)
     public void removeQuestion(RemoveQuestionCommand command) {
         UnitOfWork unitOfWork = command.getUnitOfWork();
-        Question oldQuestion = (Question) unitOfWorkService.aggregateLoadAndRegisterRead(command.getCourseAggregateId(), unitOfWork);
+        Question oldQuestion = (Question) unitOfWorkService.aggregateLoadAndRegisterRead(command.getQuestionAggregateId(), unitOfWork);
         Question newQuestion = questionFactory.createQuestionFromExisting(oldQuestion);
         newQuestion.remove();
         unitOfWorkService.registerChanged(newQuestion, unitOfWork);
@@ -111,7 +111,7 @@ public class QuestionService {
     @Transactional(isolation = Isolation.SERIALIZABLE)
     public void updateQuestionTopics(UpdateQuestionTopicsCommand command) {
         UnitOfWork unitOfWork = command.getUnitOfWork();
-        Question oldQuestion = (Question) unitOfWorkService.aggregateLoadAndRegisterRead(command.getCourseAggregateId(), unitOfWork);
+        Question oldQuestion = (Question) unitOfWorkService.aggregateLoadAndRegisterRead(command.getQuestionAggregateId(), unitOfWork);
         Question newQuestion = questionFactory.createQuestionFromExisting(oldQuestion);
         newQuestion.setQuestionTopics(command.getTopics());
         unitOfWorkService.registerChanged(newQuestion, unitOfWork);

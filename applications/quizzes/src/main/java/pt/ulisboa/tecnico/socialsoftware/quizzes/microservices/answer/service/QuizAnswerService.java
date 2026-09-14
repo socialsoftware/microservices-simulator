@@ -107,7 +107,7 @@ public class QuizAnswerService {
         QuizAnswer oldQuizAnswer = getQuizAnswerByQuizIdAndUserId(quizAggregateId, userAggregateId, unitOfWork);
         QuizAnswer newQuizAnswer = quizAnswerFactory.createQuizAnswerFromExisting(oldQuizAnswer);
 
-        QuestionAnswer questionAnswer = new QuestionAnswer(command.getUserAnswerDto(), command.getQuestionDto());
+        QuestionAnswer questionAnswer = new QuestionAnswer(command.getQuestionAnswerDto(), command.getQuestionDto());
         newQuizAnswer.addQuestionAnswer(questionAnswer);
         unitOfWorkService.registerChanged(newQuizAnswer, unitOfWork);
         unitOfWorkService.registerEvent(new QuizAnswerQuestionAnswerEvent(newQuizAnswer.getAggregateId(),

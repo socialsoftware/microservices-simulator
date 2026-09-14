@@ -8,19 +8,19 @@ import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.question.aggregat
 public class AnswerQuestionCommand extends Command {
     private Integer quizAggregateId;
     private Integer userAggregateId;
-    private QuestionAnswerDto userAnswerDto;
+    private QuestionAnswerDto questionAnswerDto;
     private QuestionDto questionDto;
 
-    public AnswerQuestionCommand(UnitOfWork unitOfWork, String serviceName, Integer quizAggregateId, Integer userAggregateId, QuestionAnswerDto userAnswerDto, QuestionDto questionDto) {
+    public AnswerQuestionCommand(UnitOfWork unitOfWork, String serviceName, Integer quizAggregateId, Integer userAggregateId, QuestionAnswerDto questionAnswerDto, QuestionDto questionDto) {
         super(unitOfWork, serviceName, quizAggregateId);
         this.quizAggregateId = quizAggregateId;
         this.userAggregateId = userAggregateId;
-        this.userAnswerDto = userAnswerDto;
+        this.questionAnswerDto = questionAnswerDto;
         this.questionDto = questionDto;
     }
 
     public Integer getQuizAggregateId() { return quizAggregateId; }
     public Integer getUserAggregateId() { return userAggregateId; }
-    public QuestionAnswerDto getUserAnswerDto() { return userAnswerDto; }
+    public QuestionAnswerDto getQuestionAnswerDto() { return questionAnswerDto; }
     public QuestionDto getQuestionDto() { return questionDto; }
 }

@@ -7,17 +7,17 @@ import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.question.aggregat
 import java.util.Set;
 
 public class UpdateQuestionTopicsCommand extends Command {
-    private Integer courseAggregateId;
+    private Integer questionAggregateId;
     private Set<QuestionTopic> topics;
 
-    public UpdateQuestionTopicsCommand(UnitOfWork unitOfWork, String serviceName, Integer courseAggregateId, Set<QuestionTopic> topics) {
+    public UpdateQuestionTopicsCommand(UnitOfWork unitOfWork, String serviceName, Integer questionAggregateId, Set<QuestionTopic> topics) {
         super(unitOfWork, serviceName, null);
-        this.courseAggregateId = courseAggregateId;
+        this.questionAggregateId = questionAggregateId;
         this.topics = topics;
     }
 
-    public Integer getCourseAggregateId() {
-        return courseAggregateId;
+    public Integer getQuestionAggregateId() {
+        return questionAggregateId;
     }
 
     public Set<QuestionTopic> getTopics() {

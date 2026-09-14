@@ -4,14 +4,14 @@ import pt.ulisboa.tecnico.socialsoftware.ms.messaging.Command;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.unitOfWork.UnitOfWork;
 
 public class RemoveQuestionCommand extends Command {
-    private Integer courseAggregateId;
+    private Integer questionAggregateId;
 
-    public RemoveQuestionCommand(UnitOfWork unitOfWork, String serviceName, Integer courseAggregateId) {
-        super(unitOfWork, serviceName, courseAggregateId);
-        this.courseAggregateId = courseAggregateId;
+    public RemoveQuestionCommand(UnitOfWork unitOfWork, String serviceName, Integer questionAggregateId) {
+        super(unitOfWork, serviceName, questionAggregateId);
+        this.questionAggregateId = questionAggregateId;
     }
 
-    public Integer getCourseAggregateId() {
-        return courseAggregateId;
+    public Integer getQuestionAggregateId() {
+        return questionAggregateId;
     }
 }
