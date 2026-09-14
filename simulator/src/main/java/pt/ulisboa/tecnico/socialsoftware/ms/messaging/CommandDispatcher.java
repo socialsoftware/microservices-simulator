@@ -16,6 +16,16 @@ public class CommandDispatcher {
     }
 
     public Object dispatch(Command command) {
+        /*
+         * A bare Command carries no domain operation: saga compensations send one purely so the
+         * decorator can release the semantic lock. There is nothing to dispatch, so it resolves
+         * to null. Any Command *subclass* without a handler is still an error — the old handler
+         * classes swallowed those in a default branch, which is what let typos reach production.
+         */
+        if (command.getClass() == Command.class) {
+            return null;
+        }
+
         HandlerMethod handler = registry.getHandler(command.getClass());
 
         if (handler == null) {
