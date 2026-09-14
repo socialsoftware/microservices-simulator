@@ -21,7 +21,9 @@ import org.springframework.test.context.TestPropertySource
 import pt.ulisboa.tecnico.socialsoftware.ms.SpockTest
 import pt.ulisboa.tecnico.socialsoftware.ms.exception.SimulatorException
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.Command
+import org.springframework.beans.factory.ObjectProvider
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandDispatcher
+import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandHandlerDecorator
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandHandlerRegistry
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandProcessor
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.MessagingObjectMapperProvider
@@ -239,8 +241,9 @@ class CircuitBreakerTest extends SpockTest {
         }
 
         @Bean
-        CommandProcessor commandProcessor(CommandDispatcher dispatcher) {
-            return new CommandProcessor(dispatcher)
+        CommandProcessor commandProcessor(CommandDispatcher dispatcher,
+                                          ObjectProvider<CommandHandlerDecorator> decoratorProvider) {
+            return new CommandProcessor(dispatcher, decoratorProvider)
         }
 
         @Bean

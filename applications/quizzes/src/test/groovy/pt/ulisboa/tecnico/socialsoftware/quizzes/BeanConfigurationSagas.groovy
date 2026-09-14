@@ -12,7 +12,9 @@ import pt.ulisboa.tecnico.socialsoftware.ms.aggregate.AggregateIdGeneratorServic
 import pt.ulisboa.tecnico.socialsoftware.ms.aggregate.EventApplicationService
 import pt.ulisboa.tecnico.socialsoftware.ms.impairment.ImpairmentService
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.MessagingObjectMapperProvider
+import org.springframework.beans.factory.ObjectProvider
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandDispatcher
+import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandHandlerDecorator
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandHandlerRegistry
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandProcessor
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.local.LocalCommandGateway
@@ -357,7 +359,8 @@ class BeanConfigurationSagas {
     }
 
     @Bean
-    CommandProcessor commandProcessor(CommandDispatcher commandDispatcher) {
-        return new CommandProcessor(commandDispatcher)
+    CommandProcessor commandProcessor(CommandDispatcher commandDispatcher,
+                                      ObjectProvider<CommandHandlerDecorator> decoratorProvider) {
+        return new CommandProcessor(commandDispatcher, decoratorProvider)
     }
 }
