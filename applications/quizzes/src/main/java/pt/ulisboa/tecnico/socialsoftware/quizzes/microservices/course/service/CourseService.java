@@ -118,8 +118,7 @@ public class CourseService {
     }
 
     // CANNOT_DELETE_LAST_EXECUTION_WITH_CONTENT
-    @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void incrementCourseQuestionCount(Integer courseAggregateId, UnitOfWork unitOfWork) {
+    private void incrementCourseQuestionCount(Integer courseAggregateId, UnitOfWork unitOfWork) {
         Course oldCourse = (Course) unitOfWorkService.aggregateLoadAndRegisterRead(courseAggregateId, unitOfWork);
         Course newCourse = courseFactory.createCourseFromExisting(oldCourse);
         newCourse.setCourseQuestionCount(newCourse.getCourseQuestionCount() + 1);
@@ -127,8 +126,7 @@ public class CourseService {
     }
 
     // CANNOT_DELETE_LAST_EXECUTION_WITH_CONTENT
-    @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void decrementCourseQuestionCount(Integer courseAggregateId, UnitOfWork unitOfWork) {
+    private void decrementCourseQuestionCount(Integer courseAggregateId, UnitOfWork unitOfWork) {
         Course oldCourse = (Course) unitOfWorkService.aggregateLoadAndRegisterRead(courseAggregateId, unitOfWork);
         Course newCourse = courseFactory.createCourseFromExisting(oldCourse);
         newCourse.setCourseQuestionCount(Math.max(0, newCourse.getCourseQuestionCount() - 1));
@@ -136,8 +134,7 @@ public class CourseService {
     }
 
     // CANNOT_DELETE_LAST_EXECUTION_WITH_CONTENT
-    @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void incrementCourseExecutionCount(Integer courseAggregateId, UnitOfWork unitOfWork) {
+    private void incrementCourseExecutionCount(Integer courseAggregateId, UnitOfWork unitOfWork) {
         // The course may have been created in this same UoW (not yet in DB) — update it in-place
         Course pendingCourse = unitOfWork.getAggregatesToCommit().stream()
                 .filter(a -> a instanceof Course && courseAggregateId.equals(a.getAggregateId()))
@@ -155,8 +152,7 @@ public class CourseService {
     }
 
     // CANNOT_DELETE_LAST_EXECUTION_WITH_CONTENT
-    @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void decrementCourseExecutionCount(Integer courseAggregateId, UnitOfWork unitOfWork) {
+    private void decrementCourseExecutionCount(Integer courseAggregateId, UnitOfWork unitOfWork) {
         Course oldCourse = (Course) unitOfWorkService.aggregateLoadAndRegisterRead(courseAggregateId, unitOfWork);
         Course newCourse = courseFactory.createCourseFromExisting(oldCourse);
         newCourse.setCourseExecutionCount(Math.max(0, newCourse.getCourseExecutionCount() - 1));
