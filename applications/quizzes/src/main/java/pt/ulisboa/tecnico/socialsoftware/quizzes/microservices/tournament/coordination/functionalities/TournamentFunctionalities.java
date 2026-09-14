@@ -10,6 +10,9 @@ import pt.ulisboa.tecnico.socialsoftware.ms.transaction.causal.unitOfWork.Causal
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.causal.unitOfWork.CausalUnitOfWorkService;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.SagaUnitOfWork;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.SagaUnitOfWorkService;
+import pt.ulisboa.tecnico.socialsoftware.quizzes.ServiceMapping;
+import pt.ulisboa.tecnico.socialsoftware.quizzes.commands.tournament.GetTournamentByIdCommand;
+import pt.ulisboa.tecnico.socialsoftware.quizzes.commands.user.GetUserByIdCommand;
 import pt.ulisboa.tecnico.socialsoftware.quizzes.events.*;
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.exception.QuizzesException;
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.quiz.aggregate.QuizDto;
@@ -616,14 +619,18 @@ public class TournamentFunctionalities {
             case SAGAS:
                 SagaUnitOfWork sagaUnitOfWork = sagaUnitOfWorkService
                         .createUnitOfWork(new Throwable().getStackTrace()[0].getMethodName());
-                tournamentService.getTournamentById(tournamentAggregateId, sagaUnitOfWork);
-                userService.getUserById(userAggregateId, sagaUnitOfWork);
+                tournamentService.getTournamentById(new GetTournamentByIdCommand(sagaUnitOfWork,
+                        ServiceMapping.TOURNAMENT.getServiceName(), tournamentAggregateId));
+                userService.getUserById(new GetUserByIdCommand(sagaUnitOfWork,
+                        ServiceMapping.USER.getServiceName(), userAggregateId));
                 break;
             case TCC:
                 CausalUnitOfWork causalUnitOfWork = causalUnitOfWorkService
                         .createUnitOfWork(new Throwable().getStackTrace()[0].getMethodName());
-                tournamentService.getTournamentById(tournamentAggregateId, causalUnitOfWork);
-                userService.getUserById(userAggregateId, causalUnitOfWork);
+                tournamentService.getTournamentById(new GetTournamentByIdCommand(causalUnitOfWork,
+                        ServiceMapping.TOURNAMENT.getServiceName(), tournamentAggregateId));
+                userService.getUserById(new GetUserByIdCommand(causalUnitOfWork,
+                        ServiceMapping.USER.getServiceName(), userAggregateId));
                 break;
             default:
                 throw new QuizzesException(UNDEFINED_TRANSACTIONAL_MODEL);

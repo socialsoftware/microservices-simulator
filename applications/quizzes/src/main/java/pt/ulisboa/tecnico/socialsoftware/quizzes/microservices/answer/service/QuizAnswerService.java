@@ -8,7 +8,9 @@ import pt.ulisboa.tecnico.socialsoftware.ms.aggregate.Aggregate;
 import pt.ulisboa.tecnico.socialsoftware.ms.aggregate.AggregateIdGeneratorService;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.unitOfWork.UnitOfWork;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.unitOfWork.UnitOfWorkService;
+import pt.ulisboa.tecnico.socialsoftware.ms.messaging.api.CommandHandler;
 import pt.ulisboa.tecnico.socialsoftware.ms.utils.DateHandler;
+import pt.ulisboa.tecnico.socialsoftware.quizzes.commands.answer.*;
 import pt.ulisboa.tecnico.socialsoftware.quizzes.events.QuizAnswerQuestionAnswerEvent;
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.answer.aggregate.*;
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.exception.QuizzesErrorMessage;
@@ -46,8 +48,11 @@ public class QuizAnswerService {
         return quizAnswer;
     }
 
-    public QuizAnswerDto getQuizAnswerDtoByQuizIdAndUserId(Integer quizAggregateId, Integer userAggregateId,
-            UnitOfWork unitOfWork) {
+    @CommandHandler
+    public QuizAnswerDto getQuizAnswerDtoByQuizIdAndUserId(GetQuizAnswerDtoByQuizIdAndUserIdCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        Integer quizAggregateId = command.getQuizAggregateId();
+        Integer userAggregateId = command.getUserAggregateId();
         Integer quizAnswerId = quizAnswerRepository.findQuizAnswerIdByQuizIdAndUserId(quizAggregateId, userAggregateId)
                 .orElseThrow(() -> new QuizzesException(QuizzesErrorMessage.NO_USER_ANSWER_FOR_QUIZ, quizAggregateId,
                         userAggregateId));
@@ -61,9 +66,14 @@ public class QuizAnswerService {
         return quizAnswerFactory.createQuizAnswerDto(quizAnswer);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public QuizAnswerDto startQuiz(Integer quizAggregateId, Integer courseExecutionAggregateId, QuizDto quizDto,
-            UserDto userDto, UnitOfWork unitOfWork) {
+    public QuizAnswerDto startQuiz(StartQuizCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        Integer quizAggregateId = command.getQuizAggregateId();
+        Integer courseExecutionAggregateId = command.getCourseExecutionAggregateId();
+        QuizDto quizDto = command.getQuizDto();
+        UserDto userDto = command.getUserDto();
         Integer aggregateId = aggregateIdGeneratorService.getNewAggregateId();
 
         // COURSE_EXECUTION_SAME_QUIZ_COURSE_EXECUTION
@@ -88,13 +98,16 @@ public class QuizAnswerService {
         return quizAnswerFactory.createQuizAnswerDto(quizAnswer);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void answerQuestion(Integer quizAggregateId, Integer userAggregateId, QuestionAnswerDto userAnswerDto,
-            QuestionDto questionDto, UnitOfWork unitOfWork) {
+    public void answerQuestion(AnswerQuestionCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        Integer quizAggregateId = command.getQuizAggregateId();
+        Integer userAggregateId = command.getUserAggregateId();
         QuizAnswer oldQuizAnswer = getQuizAnswerByQuizIdAndUserId(quizAggregateId, userAggregateId, unitOfWork);
         QuizAnswer newQuizAnswer = quizAnswerFactory.createQuizAnswerFromExisting(oldQuizAnswer);
 
-        QuestionAnswer questionAnswer = new QuestionAnswer(userAnswerDto, questionDto);
+        QuestionAnswer questionAnswer = new QuestionAnswer(command.getUserAnswerDto(), command.getQuestionDto());
         newQuizAnswer.addQuestionAnswer(questionAnswer);
         unitOfWorkService.registerChanged(newQuizAnswer, unitOfWork);
         unitOfWorkService.registerEvent(new QuizAnswerQuestionAnswerEvent(newQuizAnswer.getAggregateId(),
@@ -102,18 +115,22 @@ public class QuizAnswerService {
                 unitOfWork);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void concludeQuiz(Integer quizAggregateId, Integer userAggregateId, UnitOfWork unitOfWork) {
-        QuizAnswer oldQuizAnswer = getQuizAnswerByQuizIdAndUserId(quizAggregateId, userAggregateId, unitOfWork);
+    public void concludeQuiz(ConcludeQuizCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        QuizAnswer oldQuizAnswer = getQuizAnswerByQuizIdAndUserId(command.getQuizAggregateId(), command.getUserAggregateId(), unitOfWork);
         QuizAnswer newQuizAnswer = quizAnswerFactory.createQuizAnswerFromExisting(oldQuizAnswer);
 
         newQuizAnswer.setCompleted(true);
         unitOfWorkService.registerChanged(newQuizAnswer, unitOfWork);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void removeQuizAnswer(Integer quizAnswerAggregateId, UnitOfWork unitOfWork) {
-        QuizAnswer oldQuizAnswer = (QuizAnswer) unitOfWorkService.aggregateLoadAndRegisterRead(quizAnswerAggregateId,
+    public void removeQuizAnswer(RemoveQuizAnswerCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        QuizAnswer oldQuizAnswer = (QuizAnswer) unitOfWorkService.aggregateLoadAndRegisterRead(command.getQuizAnswerAggregateId(),
                 unitOfWork);
         QuizAnswer newQuizAnsewer = quizAnswerFactory.createQuizAnswerFromExisting(oldQuizAnswer);
         newQuizAnsewer.remove();
@@ -124,31 +141,33 @@ public class QuizAnswerService {
      * EVENT PROCESSING
      ************************************************/
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void updateUserName(Integer answerAggregateId, Integer executionAggregateId, Long eventVersion,
-            Integer userAggregateId, String name, UnitOfWork unitOfWork) {
-        QuizAnswer oldQuizAnswer = (QuizAnswer) unitOfWorkService.aggregateLoadAndRegisterRead(answerAggregateId,
+    public void updateUserName(UpdateUserNameCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        QuizAnswer oldQuizAnswer = (QuizAnswer) unitOfWorkService.aggregateLoadAndRegisterRead(command.getAnswerAggregateId(),
                 unitOfWork);
         QuizAnswer newQuizAnswer = quizAnswerFactory.createQuizAnswerFromExisting(oldQuizAnswer);
 
-        if (!newQuizAnswer.getAnswerCourseExecution().getCourseExecutionAggregateId().equals(executionAggregateId)) {
+        if (!newQuizAnswer.getAnswerCourseExecution().getCourseExecutionAggregateId().equals(command.getExecutionAggregateId())) {
             return;
         }
 
-        if (newQuizAnswer.getStudent().getStudentAggregateId().equals(userAggregateId)) {
-            newQuizAnswer.getStudent().setName(name);
-            newQuizAnswer.getAnswerCourseExecution().setCourseExecutionVersion(eventVersion);
+        if (newQuizAnswer.getStudent().getStudentAggregateId().equals(command.getUserAggregateId())) {
+            newQuizAnswer.getStudent().setName(command.getName());
+            newQuizAnswer.getAnswerCourseExecution().setCourseExecutionVersion(command.getEventVersion());
             unitOfWorkService.registerChanged(newQuizAnswer, unitOfWork);
         }
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public QuizAnswer removeUser(Integer answerAggregateId, Integer userAggregateId, Long aggregateVersion,
-            UnitOfWork unitOfWork) {
-        QuizAnswer oldQuizAnswer = (QuizAnswer) unitOfWorkService.aggregateLoadAndRegisterRead(answerAggregateId,
+    public QuizAnswer removeUser(RemoveUserFromQuizAnswerCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        QuizAnswer oldQuizAnswer = (QuizAnswer) unitOfWorkService.aggregateLoadAndRegisterRead(command.getAnswerAggregateId(),
                 unitOfWork);
-        if (oldQuizAnswer != null && oldQuizAnswer.getStudent().getStudentAggregateId().equals(userAggregateId)
-                && oldQuizAnswer.getVersion() >= aggregateVersion) {
+        if (oldQuizAnswer != null && oldQuizAnswer.getStudent().getStudentAggregateId().equals(command.getUserAggregateId())
+                && oldQuizAnswer.getVersion() >= command.getAggregateVersion()) {
             return null;
         }
 
@@ -159,11 +178,12 @@ public class QuizAnswerService {
         return newQuizAnswer;
     }
 
-    public QuizAnswer removeQuestion(Integer answerAggregateId, Integer questionAggregateId, Long aggregateVersion,
-            UnitOfWork unitOfWork) {
-        QuizAnswer oldQuizAnswer = (QuizAnswer) unitOfWorkService.aggregateLoadAndRegisterRead(answerAggregateId,
+    @CommandHandler
+    public QuizAnswer removeQuestion(RemoveQuestionFromQuizAnswerCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        QuizAnswer oldQuizAnswer = (QuizAnswer) unitOfWorkService.aggregateLoadAndRegisterRead(command.getAnswerAggregateId(),
                 unitOfWork);
-        QuestionAnswer questionAnswer = oldQuizAnswer.findQuestionAnswer(questionAggregateId);
+        QuestionAnswer questionAnswer = oldQuizAnswer.findQuestionAnswer(command.getQuestionAggregateId());
 
         if (questionAnswer == null) {
             return null;

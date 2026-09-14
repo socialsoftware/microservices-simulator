@@ -5,8 +5,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ulisboa.tecnico.socialsoftware.ms.aggregate.AggregateIdGeneratorService;
+import pt.ulisboa.tecnico.socialsoftware.ms.messaging.api.CommandHandler;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.unitOfWork.UnitOfWork;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.unitOfWork.UnitOfWorkService;
+import pt.ulisboa.tecnico.socialsoftware.quizzes.commands.course.*;
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.course.aggregate.Course;
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.course.aggregate.CourseCustomRepository;
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.course.aggregate.CourseDto;
@@ -30,14 +32,18 @@ public class CourseService {
         this.courseRepository = courseRepository;
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public CourseDto getCourseById(Integer aggregateId, UnitOfWork unitOfWorkWorkService) {
+    public CourseDto getCourseById(GetCourseByIdCommand command) {
         return courseFactory.createCourseDto(
-                (Course) unitOfWorkService.aggregateLoadAndRegisterRead(aggregateId, unitOfWorkWorkService));
+                (Course) unitOfWorkService.aggregateLoadAndRegisterRead(command.getAggregateId(), command.getUnitOfWork()));
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public CourseExecutionDto getAndOrCreateCourseRemote(CourseExecutionDto courseExecutionDto, UnitOfWork unitOfWork) {
+    public CourseExecutionDto getAndOrCreateCourseRemote(GetAndOrCreateCourseRemoteCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        CourseExecutionDto courseExecutionDto = command.getCourseExecutionDto();
         Course course = getCourseByName(courseExecutionDto.getName(), unitOfWork);
         if (course == null) {
             Integer aggregateId = aggregateIdGeneratorService.getNewAggregateId();
@@ -51,8 +57,11 @@ public class CourseService {
         return courseExecutionDto;
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public CourseExecutionDto getCourseByNameRemote(CourseExecutionDto courseExecutionDto, UnitOfWork unitOfWork) {
+    public CourseExecutionDto getCourseByNameRemote(GetCourseByNameRemoteCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        CourseExecutionDto courseExecutionDto = command.getCourseExecutionDto();
         Course course = getCourseByName(courseExecutionDto.getName(), unitOfWork);
         if (course != null) {
             courseExecutionDto.setCourseAggregateId(course.getAggregateId());
@@ -64,8 +73,11 @@ public class CourseService {
         return courseExecutionDto;
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public CourseExecutionDto createCourseRemote(CourseExecutionDto courseExecutionDto, UnitOfWork unitOfWork) {
+    public CourseExecutionDto createCourseRemote(CreateCourseRemoteCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        CourseExecutionDto courseExecutionDto = command.getCourseExecutionDto();
         Integer aggregateId = aggregateIdGeneratorService.getNewAggregateId();
         Course course = courseFactory.createCourse(aggregateId, courseExecutionDto);
         unitOfWorkService.registerChanged(course, unitOfWork);
@@ -76,11 +88,33 @@ public class CourseService {
         return courseExecutionDto;
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void deleteCourse(Integer courseAggregateId, UnitOfWork unitOfWork) {
-        Course course = (Course) unitOfWorkService.aggregateLoadAndRegisterRead(courseAggregateId, unitOfWork);
+    public void deleteCourse(DeleteCourseCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        Course course = (Course) unitOfWorkService.aggregateLoadAndRegisterRead(command.getCourseAggregateId(), unitOfWork);
         course.remove();
         unitOfWorkService.registerChanged(course, unitOfWork);
+    }
+    
+    @CommandHandler
+    @Transactional(isolation = Isolation.SERIALIZABLE)
+    public void updateCourseQuestionCount(UpdateCourseQuestionCountCommand command) {
+        if (command.isIncrement()) {
+            incrementCourseQuestionCount(command.getCourseAggregateId(), command.getUnitOfWork());
+        } else {
+            decrementCourseQuestionCount(command.getCourseAggregateId(), command.getUnitOfWork());
+        }
+    }
+
+    @CommandHandler
+    @Transactional(isolation = Isolation.SERIALIZABLE)
+    public void updateCourseExecutionCount(UpdateCourseExecutionCountCommand command) {
+        if (command.isIncrement()) {
+            incrementCourseExecutionCount(command.getCourseAggregateId(), command.getUnitOfWork());
+        } else {
+            decrementCourseExecutionCount(command.getCourseAggregateId(), command.getUnitOfWork());
+        }
     }
 
     // CANNOT_DELETE_LAST_EXECUTION_WITH_CONTENT

@@ -10,7 +10,9 @@ import pt.ulisboa.tecnico.socialsoftware.ms.aggregate.Aggregate;
 import pt.ulisboa.tecnico.socialsoftware.ms.aggregate.AggregateIdGeneratorService;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.unitOfWork.UnitOfWork;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.unitOfWork.UnitOfWorkService;
+import pt.ulisboa.tecnico.socialsoftware.ms.messaging.api.CommandHandler;
 import pt.ulisboa.tecnico.socialsoftware.ms.utils.DateHandler;
+import pt.ulisboa.tecnico.socialsoftware.quizzes.commands.tournament.*;
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.exception.QuizzesErrorMessage;
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.exception.QuizzesException;
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.execution.aggregate.CourseExecutionDto;
@@ -46,27 +48,34 @@ public class TournamentService {
     }
 
     // intended for requests from external functionalities
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public TournamentDto getTournamentById(Integer aggregateId, UnitOfWork unitOfWork) {
-        return tournamentFactory.createTournamentDto((Tournament) unitOfWorkService.aggregateLoadAndRegisterRead(aggregateId, unitOfWork));
+    public TournamentDto getTournamentById(GetTournamentByIdCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        return tournamentFactory.createTournamentDto((Tournament) unitOfWorkService.aggregateLoadAndRegisterRead(command.getAggregateId(), unitOfWork));
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public TournamentDto createTournament(TournamentDto tournamentDto, UserDto creatorDto,
-                                          CourseExecutionDto courseExecutionDto, Set<TopicDto> topicDtos,
-                                          QuizDto quizDto, UnitOfWork unitOfWork) {
+    public TournamentDto createTournament(CreateTournamentCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
 
         Integer aggregateId = aggregateIdGeneratorService.getNewAggregateId();
 
-        Tournament tournament = tournamentFactory.createTournament(aggregateId, tournamentDto, creatorDto, courseExecutionDto, topicDtos, quizDto); /* should the skeleton creation be part of the functionality?? */
+        Tournament tournament = tournamentFactory.createTournament(aggregateId, command.getTournamentDto(),
+                command.getCreatorDto(), command.getCourseExecutionDto(), command.getTopicDtos(),
+                command.getQuizDto()); /* should the skeleton creation be part of the functionality?? */
 
         unitOfWorkService.registerChanged(tournament, unitOfWork);
         return tournamentFactory.createTournamentDto(tournament);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void addParticipant(Integer tournamentAggregateId, UserDto userDto, UnitOfWork unitOfWork) {
-        TournamentParticipant tournamentParticipant = new TournamentParticipant(userDto);
+    public void addParticipant(AddParticipantCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        Integer tournamentAggregateId = command.getTournamentAggregateId();
+        TournamentParticipant tournamentParticipant = new TournamentParticipant(command.getUserDto());
         if (tournamentParticipant.getParticipantName().equals("ANONYMOUS") || tournamentParticipant.getParticipantUsername().equals("ANONYMOUS")) {
             throw new QuizzesException(QuizzesErrorMessage.USER_IS_ANONYMOUS, tournamentParticipant.getParticipantAggregateId());
         }
@@ -81,8 +90,12 @@ public class TournamentService {
         unitOfWorkService.registerChanged(newTournament, unitOfWork);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public TournamentDto updateTournament(TournamentDto tournamentDto, Set<TopicDto> topicDtos, UnitOfWork unitOfWork) {
+    public TournamentDto updateTournament(UpdateTournamentCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        TournamentDto tournamentDto = command.getTournamentDto();
+        Set<TopicDto> topicDtos = command.getTopicDtos();
         Tournament oldTournament = (Tournament) unitOfWorkService.aggregateLoadAndRegisterRead(tournamentDto.getAggregateId(), unitOfWork);
         Tournament newTournament = tournamentFactory.createTournamentFromExisting(oldTournament);
 
@@ -110,19 +123,23 @@ public class TournamentService {
         return tournamentFactory.createTournamentDto(newTournament);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public List<TournamentDto> getTournamentsByCourseExecutionId(Integer executionAggregateId, UnitOfWork unitOfWork) {
-        return tournamentRepository.findAllRelevantTournamentIds(executionAggregateId).stream()
+    public List<TournamentDto> getTournamentsByCourseExecutionId(GetTournamentsByCourseExecutionIdCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        return tournamentRepository.findAllRelevantTournamentIds(command.getExecutionAggregateId()).stream()
                 .map(aggregateId -> (Tournament) unitOfWorkService.aggregateLoadAndRegisterRead(aggregateId, unitOfWork))
                 .map(TournamentDto::new)
                 .collect(Collectors.toList());
 
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public List<TournamentDto> getOpenedTournamentsForCourseExecution(Integer executionAggregateId, UnitOfWork unitOfWork) {
+    public List<TournamentDto> getOpenedTournamentsForCourseExecution(GetOpenedTournamentsForCourseExecutionCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
         LocalDateTime now = DateHandler.now();
-        return tournamentRepository.findAllRelevantTournamentIds(executionAggregateId).stream()
+        return tournamentRepository.findAllRelevantTournamentIds(command.getExecutionAggregateId()).stream()
                 .map(aggregateId -> (Tournament) unitOfWorkService.aggregateLoad(aggregateId, unitOfWork))
                 .filter(t -> now.isBefore(t.getEndTime()))
                 .filter(t -> !t.isCancelled())
@@ -131,10 +148,12 @@ public class TournamentService {
                 .collect(Collectors.toList());
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public List<TournamentDto> getClosedTournamentsForCourseExecution(Integer executionAggregateId, UnitOfWork unitOfWork) {
+    public List<TournamentDto> getClosedTournamentsForCourseExecution(GetClosedTournamentsForCourseExecutionCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
         LocalDateTime now = DateHandler.now();
-        return tournamentRepository.findAllRelevantTournamentIds(executionAggregateId).stream()
+        return tournamentRepository.findAllRelevantTournamentIds(command.getExecutionAggregateId()).stream()
                 .map(aggregateId -> (Tournament) unitOfWorkService.aggregateLoad(aggregateId, unitOfWork))
                 .filter(t -> now.isAfter(t.getEndTime()))
                 .filter(t -> !t.isCancelled())
@@ -143,8 +162,12 @@ public class TournamentService {
                 .collect(Collectors.toList());
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void leaveTournament(Integer tournamentAggregateId, Integer userAggregateId, UnitOfWork unitOfWork) {
+    public void leaveTournament(LeaveTournamentCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        Integer tournamentAggregateId = command.getTournamentAggregateId();
+        Integer userAggregateId = command.getUserAggregateId();
         Tournament oldTournament = (Tournament) unitOfWorkService.aggregateLoadAndRegisterRead(tournamentAggregateId, unitOfWork);
         Tournament newTournament = tournamentFactory.createTournamentFromExisting(oldTournament);
         TournamentParticipant participantToRemove = newTournament.findParticipant(userAggregateId);
@@ -155,8 +178,12 @@ public class TournamentService {
         unitOfWorkService.registerChanged(newTournament, unitOfWork);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void solveQuiz(Integer tournamentAggregateId, Integer userAggregateId, Integer answerAggregateId, UnitOfWork unitOfWork) {
+    public void solveQuiz(SolveQuizCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        Integer tournamentAggregateId = command.getTournamentAggregateId();
+        Integer userAggregateId = command.getUserAggregateId();
         Tournament oldTournament = (Tournament) unitOfWorkService.aggregateLoadAndRegisterRead(tournamentAggregateId, unitOfWork);
         Tournament newTournament = tournamentFactory.createTournamentFromExisting(oldTournament);
         TournamentParticipant participant = newTournament.findParticipant(userAggregateId);
@@ -167,17 +194,21 @@ public class TournamentService {
         unitOfWorkService.registerChanged(newTournament, unitOfWork);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void cancelTournament(Integer tournamentAggregateId, UnitOfWork unitOfWork) {
-        Tournament oldTournament = (Tournament) unitOfWorkService.aggregateLoadAndRegisterRead(tournamentAggregateId, unitOfWork);
+    public void cancelTournament(CancelTournamentCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        Tournament oldTournament = (Tournament) unitOfWorkService.aggregateLoadAndRegisterRead(command.getTournamentAggregateId(), unitOfWork);
         Tournament newTournament = tournamentFactory.createTournamentFromExisting(oldTournament);
         newTournament.cancel();
         unitOfWorkService.registerChanged(newTournament, unitOfWork);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void removeTournament(Integer tournamentAggregateId, UnitOfWork unitOfWork) {
-        Tournament oldTournament = (Tournament) unitOfWorkService.aggregateLoadAndRegisterRead(tournamentAggregateId, unitOfWork);
+    public void removeTournament(RemoveTournamentCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        Tournament oldTournament = (Tournament) unitOfWorkService.aggregateLoadAndRegisterRead(command.getTournamentAggregateId(), unitOfWork);
         Tournament newTournament = tournamentFactory.createTournamentFromExisting(oldTournament);
         newTournament.remove();
         unitOfWorkService.registerChanged(newTournament, unitOfWork);
@@ -186,9 +217,16 @@ public class TournamentService {
 
     /******************************************* EVENT PROCESSING SERVICES ********************************************/
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public TournamentDto anonymizeUser(Integer tournamentAggregateId, Integer executionAggregateId, Integer userAggregateId, String name, String username, Long eventVersion, UnitOfWork unitOfWork) {
-        Tournament oldTournament = (Tournament) unitOfWorkService.aggregateLoadAndRegisterRead(tournamentAggregateId, unitOfWork);
+    public TournamentDto anonymizeUser(AnonymizeUserCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        Integer executionAggregateId = command.getExecutionAggregateId();
+        Integer userAggregateId = command.getUserAggregateId();
+        String name = command.getName();
+        String username = command.getUsername();
+        Long eventVersion = command.getEventVersion();
+        Tournament oldTournament = (Tournament) unitOfWorkService.aggregateLoadAndRegisterRead(command.getTournamentAggregateId(), unitOfWork);
         Tournament newTournament = tournamentFactory.createTournamentFromExisting(oldTournament);
 
         if (!newTournament.getTournamentCourseExecution().getCourseExecutionAggregateId().equals(executionAggregateId)) {
@@ -214,24 +252,31 @@ public class TournamentService {
         return new TournamentDto(newTournament);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public TournamentDto removeCourseExecution(Integer tournamentAggregateId, Integer courseExecutionId, Long eventVersion, UnitOfWork unitOfWork) {
-        Tournament oldTournament = (Tournament) unitOfWorkService.aggregateLoadAndRegisterRead(tournamentAggregateId, unitOfWork);
+    public TournamentDto removeCourseExecution(RemoveCourseExecutionCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        Long eventVersion = command.getEventVersion();
+        Tournament oldTournament = (Tournament) unitOfWorkService.aggregateLoadAndRegisterRead(command.getTournamentAggregateId(), unitOfWork);
         if (oldTournament.getTournamentCourseExecution() != null && oldTournament.getTournamentCourseExecution().getCourseExecutionVersion() >= eventVersion) {
             return null;
         }
 
         Tournament newTournament = tournamentFactory.createTournamentFromExisting(oldTournament);
-        if (newTournament.getTournamentCourseExecution().getCourseExecutionAggregateId().equals(courseExecutionId)) {
+        if (newTournament.getTournamentCourseExecution().getCourseExecutionAggregateId().equals(command.getCourseExecutionId())) {
             newTournament.setState(Aggregate.AggregateState.INACTIVE);
             unitOfWorkService.registerChanged(newTournament, unitOfWork);
         }
         return new TournamentDto(newTournament);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public TournamentDto removeUser(Integer tournamentAggregateId, Integer courseExecutionAggregateId, Integer userAggregateId, Long eventVersion, UnitOfWork unitOfWork) {
-        Tournament oldTournament = (Tournament) unitOfWorkService.aggregateLoadAndRegisterRead(tournamentAggregateId, unitOfWork);
+    public TournamentDto removeUser(RemoveUserCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        Integer userAggregateId = command.getUserAggregateId();
+        Long eventVersion = command.getEventVersion();
+        Tournament oldTournament = (Tournament) unitOfWorkService.aggregateLoadAndRegisterRead(command.getTournamentAggregateId(), unitOfWork);
 
         Tournament newTournament = tournamentFactory.createTournamentFromExisting(oldTournament);
         if (newTournament.getTournamentCreator().getCreatorAggregateId().equals(userAggregateId)) {
@@ -251,23 +296,28 @@ public class TournamentService {
         return new TournamentDto(newTournament);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public TournamentDto updateTopic(Integer tournamentAggregateId, Integer topicAggregateId, String topicName, Long eventVersion, UnitOfWork unitOfWork) {
+    public TournamentDto updateTopic(UpdateTopicCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        Integer tournamentAggregateId = command.getTournamentAggregateId();
+        Integer topicAggregateId = command.getTopicAggregateId();
         Tournament oldTournament = (Tournament) unitOfWorkService.aggregateLoadAndRegisterRead(tournamentAggregateId, unitOfWork);
         Tournament newTournament = tournamentFactory.createTournamentFromExisting(oldTournament);
         TournamentTopic topic = newTournament.findTopic(topicAggregateId);
         if (topic == null) {
             throw new QuizzesException(TOURNAMENT_TOPIC_NOT_FOUND, topicAggregateId, tournamentAggregateId);
         }
-        topic.setTopicName(topicName);
-        topic.setTopicVersion(eventVersion);
+        topic.setTopicName(command.getTopicName());
+        topic.setTopicVersion(command.getEventVersion());
         unitOfWorkService.registerChanged(newTournament, unitOfWork);
 
         return new TournamentDto(newTournament);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public TournamentDto removeTopic(Integer tournamentAggregateId, Integer topicAggregateId, Long eventVersion, UnitOfWork unitOfWork) {
+    public TournamentDto removeTopic(RemoveTopicCommand command) {
 //        Tournament oldTournament = (Tournament) unitOfWorkService.aggregateLoadAndRegisterRead(tournamentAggregateId, unitOfWork);
 //        TournamentTopic oldTopic = oldTournament.findTopic(topicAggregateId);
 //        if (oldTopic != null && oldTopic.getTopicVersion() >= eventVersion) {
@@ -295,8 +345,15 @@ public class TournamentService {
         return null;
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public TournamentDto updateParticipantAnswer(Integer tournamentAggregateId, Integer studentAggregateId, Integer quizAnswerAggregateId, Integer questionAggregateId, boolean isCorrect, Long eventVersion, UnitOfWork unitOfWork) {
+    public TournamentDto updateParticipantAnswer(UpdateParticipantAnswerCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        Integer tournamentAggregateId = command.getTournamentAggregateId();
+        Integer studentAggregateId = command.getStudentAggregateId();
+        Integer quizAnswerAggregateId = command.getQuizAnswerAggregateId();
+        boolean isCorrect = command.isCorrect();
+        Long eventVersion = command.getEventVersion();
         Tournament oldTournament = (Tournament) unitOfWorkService.aggregateLoadAndRegisterRead(tournamentAggregateId, unitOfWork);
         TournamentParticipant oldParticipant = oldTournament.findParticipant(studentAggregateId);
         if (oldParticipant != null && oldParticipant.getParticipantAnswer().getQuizAnswerVersion() >= eventVersion) {
@@ -323,8 +380,9 @@ public class TournamentService {
         return new TournamentDto(newTournament);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public TournamentDto invalidateQuiz(Integer tournamentAggregateId, Integer aggregateId, Long aggregateVersion, UnitOfWork unitOfWork) {
+    public TournamentDto invalidateQuiz(InvalidateQuizCommand command) {
 //        Tournament oldTournament = (Tournament) unitOfWorkService.aggregateLoadAndRegisterRead(tournamentAggregateId, unitOfWork);
 //        Tournament newTournament = tournamentFactory.createTournamentFromExisting(oldTournament);
 //        List<Integer> topicsIds = newTournament.getTournamentTopics().stream().map(TournamentTopic::getTopicAggregateId).collect(Collectors.toList());
@@ -351,10 +409,16 @@ public class TournamentService {
         return null;
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void updateUserName(Integer tournamentAggregateId, Integer executionAggregateId, Long eventVersion, Integer userAggregateId, String name, UnitOfWork unitOfWork) {
+    public void updateUserName(UpdateUserNameCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        Integer executionAggregateId = command.getExecutionAggregateId();
+        Long eventVersion = command.getEventVersion();
+        Integer userAggregateId = command.getUserAggregateId();
+        String name = command.getName();
         boolean changes = false;
-        Tournament oldTournament = (Tournament) unitOfWorkService.aggregateLoadAndRegisterRead(tournamentAggregateId, unitOfWork);
+        Tournament oldTournament = (Tournament) unitOfWorkService.aggregateLoadAndRegisterRead(command.getTournamentAggregateId(), unitOfWork);
         Tournament newTournament = tournamentFactory.createTournamentFromExisting(oldTournament);
 
         if (!newTournament.getTournamentCourseExecution().getCourseExecutionAggregateId().equals(executionAggregateId)) {

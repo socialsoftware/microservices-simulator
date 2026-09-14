@@ -6,6 +6,8 @@ import org.springframework.boot.test.context.TestConfiguration
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.SagaUnitOfWorkService
 import pt.ulisboa.tecnico.socialsoftware.quizzes.BeanConfigurationSagas
 import pt.ulisboa.tecnico.socialsoftware.quizzes.QuizzesSpockTest
+import pt.ulisboa.tecnico.socialsoftware.quizzes.ServiceMapping
+import pt.ulisboa.tecnico.socialsoftware.quizzes.commands.answer.GetQuizAnswerDtoByQuizIdAndUserIdCommand
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.answer.service.QuizAnswerService
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.execution.aggregate.CourseExecutionDto
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.execution.coordination.functionalities.ExecutionFunctionalities
@@ -84,7 +86,9 @@ class AnonymizeStudentAndSolveQuizTest extends QuizzesSpockTest {
 
         and: 'the quiz is still started for the anonymized user'
         def unitOfWork = unitOfWorkService.createUnitOfWork("getQuizAnswerDtoByQuizIdAndUserId")
-        def quizAnswerResult = quizAnswerService.getQuizAnswerDtoByQuizIdAndUserId(tournamentDto.quiz.aggregateId, userDto.getAggregateId(), unitOfWork)
+        def quizAnswerResult = quizAnswerService.getQuizAnswerDtoByQuizIdAndUserId(
+                new GetQuizAnswerDtoByQuizIdAndUserIdCommand(unitOfWork, ServiceMapping.ANSWER.getServiceName(),
+                        null, tournamentDto.quiz.aggregateId, userDto.getAggregateId()))
         quizAnswerResult.getStudentName() == userDto.getName()
     }
 

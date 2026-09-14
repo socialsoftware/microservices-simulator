@@ -6,8 +6,10 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ulisboa.tecnico.socialsoftware.ms.aggregate.Aggregate;
 import pt.ulisboa.tecnico.socialsoftware.ms.aggregate.AggregateIdGeneratorService;
+import pt.ulisboa.tecnico.socialsoftware.ms.messaging.api.CommandHandler;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.unitOfWork.UnitOfWork;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.unitOfWork.UnitOfWorkService;
+import pt.ulisboa.tecnico.socialsoftware.quizzes.commands.question.*;
 import pt.ulisboa.tecnico.socialsoftware.quizzes.events.CreateQuestionEvent;
 import pt.ulisboa.tecnico.socialsoftware.quizzes.events.DeleteQuestionEvent;
 import pt.ulisboa.tecnico.socialsoftware.quizzes.events.UpdateQuestionEvent;
@@ -35,14 +37,19 @@ public class QuestionService {
         this.questionRepository = questionRepository;
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public QuestionDto getQuestionById(Integer aggregateId, UnitOfWork unitOfWork) {
+    public QuestionDto getQuestionById(GetQuestionByIdCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
         return questionFactory
-                .createQuestionDto((Question) unitOfWorkService.aggregateLoadAndRegisterRead(aggregateId, unitOfWork));
+                .createQuestionDto((Question) unitOfWorkService.aggregateLoadAndRegisterRead(command.getAggregateId(), unitOfWork));
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public List<QuestionDto> findQuestionsByCourseAggregateId(Integer courseAggregateId, UnitOfWork unitOfWork) {
+    public List<QuestionDto> findQuestionsByCourseAggregateId(FindQuestionsByCourseAggregateIdCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        Integer courseAggregateId = command.getCourseAggregateId();
         return questionRepository.findAll().stream()
                 .filter(q -> q.getQuestionCourse().getCourseAggregateId() == courseAggregateId)
                 .map(Question::getAggregateId)
@@ -52,12 +59,15 @@ public class QuestionService {
                 .collect(Collectors.toList());
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public QuestionDto createQuestion(QuestionCourse course, QuestionDto questionDto, List<TopicDto> topics,
-            UnitOfWork unitOfWork) {
+    public QuestionDto createQuestion(CreateQuestionCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        QuestionCourse course = command.getCourse();
+        QuestionDto questionDto = command.getQuestionDto();
         Integer aggregateId = aggregateIdGeneratorService.getNewAggregateId();
 
-        List<QuestionTopic> questionTopics = topics.stream()
+        List<QuestionTopic> questionTopics = command.getTopics().stream()
                 .map(QuestionTopic::new)
                 .collect(Collectors.toList());
 
@@ -71,8 +81,11 @@ public class QuestionService {
     private void checkInput(QuestionCourse course, QuestionDto questionDto) {
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void updateQuestion(QuestionDto questionDto, UnitOfWork unitOfWork) {
+    public void updateQuestion(UpdateQuestionCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        QuestionDto questionDto = command.getQuestionDto();
         Question oldQuestion = (Question) unitOfWorkService.aggregateLoadAndRegisterRead(questionDto.getAggregateId(),
                 unitOfWork);
         Question newQuestion = questionFactory.createQuestionFromExisting(oldQuestion);
@@ -83,25 +96,32 @@ public class QuestionService {
                 unitOfWork);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void removeQuestion(Integer courseAggregateId, UnitOfWork unitOfWork) {
-        Question oldQuestion = (Question) unitOfWorkService.aggregateLoadAndRegisterRead(courseAggregateId, unitOfWork);
+    public void removeQuestion(RemoveQuestionCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        Question oldQuestion = (Question) unitOfWorkService.aggregateLoadAndRegisterRead(command.getCourseAggregateId(), unitOfWork);
         Question newQuestion = questionFactory.createQuestionFromExisting(oldQuestion);
         newQuestion.remove();
         unitOfWorkService.registerChanged(newQuestion, unitOfWork);
         unitOfWorkService.registerEvent(new DeleteQuestionEvent(newQuestion.getQuestionCourse().getCourseAggregateId()), unitOfWork);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void updateQuestionTopics(Integer courseAggregateId, Set<QuestionTopic> topics, UnitOfWork unitOfWork) {
-        Question oldQuestion = (Question) unitOfWorkService.aggregateLoadAndRegisterRead(courseAggregateId, unitOfWork);
+    public void updateQuestionTopics(UpdateQuestionTopicsCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        Question oldQuestion = (Question) unitOfWorkService.aggregateLoadAndRegisterRead(command.getCourseAggregateId(), unitOfWork);
         Question newQuestion = questionFactory.createQuestionFromExisting(oldQuestion);
-        newQuestion.setQuestionTopics(topics);
+        newQuestion.setQuestionTopics(command.getTopics());
         unitOfWorkService.registerChanged(newQuestion, unitOfWork);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public List<QuestionDto> findQuestionsByTopicIds(List<Integer> topicIds, UnitOfWork unitOfWork) {
+    public List<QuestionDto> findQuestionsByTopicIds(FindQuestionsByTopicIdsCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        List<Integer> topicIds = command.getTopicIds();
         Set<Integer> questionAggregateIds = questionRepository.findAll().stream()
                 .filter(q -> {
                     for (QuestionTopic qt : q.getQuestionTopics()) {
@@ -124,9 +144,13 @@ public class QuestionService {
      * EVENT PROCESSING
      ************************************************/
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public QuestionDto updateTopic(Integer questionAggregateId, Integer topicAggregateId, String topicName, Long aggregateVersion, UnitOfWork unitOfWork) {
-        Question oldQuestion = (Question) unitOfWorkService.aggregateLoadAndRegisterRead(questionAggregateId, unitOfWork);
+    public QuestionDto updateTopic(UpdateTopicCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        Integer topicAggregateId = command.getTopicAggregateId();
+        Long aggregateVersion = command.getAggregateVersion();
+        Question oldQuestion = (Question) unitOfWorkService.aggregateLoadAndRegisterRead(command.getQuestionAggregateId(), unitOfWork);
         Question newQuestion = questionFactory.createQuestionFromExisting(oldQuestion);
 
         QuestionTopic questionTopic = newQuestion.findTopic(topicAggregateId);
@@ -137,15 +161,19 @@ public class QuestionService {
          * return null;
          * }
          */
-        questionTopic.setTopicName(topicName);
+        questionTopic.setTopicName(command.getTopicName());
         questionTopic.setTopicVersion(aggregateVersion);
         unitOfWorkService.registerChanged(newQuestion, unitOfWork);
         return new QuestionDto(newQuestion);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public QuestionDto removeTopic(Integer questionAggregateId, Integer topicAggregateId, Long aggregateVersion, UnitOfWork unitOfWork) {
-        Question oldQuestion = (Question) unitOfWorkService.aggregateLoadAndRegisterRead(questionAggregateId, unitOfWork);
+    public QuestionDto removeTopic(RemoveTopicCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        Integer topicAggregateId = command.getTopicAggregateId();
+        Long aggregateVersion = command.getAggregateVersion();
+        Question oldQuestion = (Question) unitOfWorkService.aggregateLoadAndRegisterRead(command.getQuestionAggregateId(), unitOfWork);
         Question newQuestion = questionFactory.createQuestionFromExisting(oldQuestion);
 
         QuestionTopic questionTopic = newQuestion.findTopic(topicAggregateId);
