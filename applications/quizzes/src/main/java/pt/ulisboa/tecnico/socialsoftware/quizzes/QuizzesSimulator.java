@@ -17,7 +17,13 @@ import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventService;
 @EnableJpaRepositories(basePackages = { "pt.ulisboa.tecnico.socialsoftware.ms.*",
 		"pt.ulisboa.tecnico.socialsoftware.quizzes.*" })
 @EntityScan(basePackages = { "pt.ulisboa.tecnico.socialsoftware.ms.*", "pt.ulisboa.tecnico.socialsoftware.quizzes.*" })
-@EnableTransactionManagement
+/*
+ * proxyTargetClass: @CommandHandler methods are discovered and invoked on the bean's target
+ * class. A JDK interface proxy exposes only the interface, so handlers on a @Service that
+ * implements one would be neither discovered nor invocable. This solves it by always using
+ * CGLIB proxies.
+ */
+@EnableTransactionManagement(proxyTargetClass = true)
 @EnableJpaAuditing
 @EnableScheduling
 @EnableRetry
