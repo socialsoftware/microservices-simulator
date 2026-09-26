@@ -8,6 +8,8 @@ import pt.ulisboa.tecnico.socialsoftware.ms.exception.SimulatorException
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.aggregate.GenericSagaState
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.BeanConfigurationSagas
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.QuizzesFullSpockTest
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.ServiceMapping
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.quizanswer.GetQuizAnswerByIdCommand
 
 @DataJpaTest
 @Transactional
@@ -70,7 +72,7 @@ class ConcludeQuizCompensationTest extends QuizzesFullSpockTest {
         sagaStateOf(quizAnswerId) == GenericSagaState.NOT_IN_SAGA
 
         and: 'the mutation never ran: quiz answer is still not completed'
-        def reread = quizAnswerService.getQuizAnswerById(quizAnswerId, unitOfWorkService.createUnitOfWork("check"))
+        def reread = quizAnswerService.getQuizAnswerById(new GetQuizAnswerByIdCommand(unitOfWorkService.createUnitOfWork("check"), ServiceMapping.ANSWER.serviceName, quizAnswerId))
         reread.completed == false
     }
 }

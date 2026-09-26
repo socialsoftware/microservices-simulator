@@ -5,10 +5,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ulisboa.tecnico.socialsoftware.ms.aggregate.AggregateIdGeneratorService;
+import pt.ulisboa.tecnico.socialsoftware.ms.messaging.api.CommandHandler;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.unitOfWork.UnitOfWork;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.unitOfWork.UnitOfWorkService;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.aggregate.GenericSagaState;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.aggregate.SagaAggregate;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.execution.*;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.DeleteCourseExecutionEvent;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.DisenrollStudentFromCourseExecutionEvent;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.exception.QuizzesFullException;
@@ -42,15 +44,21 @@ public class ExecutionService {
         this.executionRepository = executionRepository;
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public ExecutionDto getExecutionById(Integer executionAggregateId, UnitOfWork unitOfWork) {
+    public ExecutionDto getExecutionById(GetExecutionByIdCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
         return executionFactory.createExecutionDto(
-                (Execution) unitOfWorkService.aggregateLoadAndRegisterRead(executionAggregateId, unitOfWork));
+                (Execution) unitOfWorkService.aggregateLoadAndRegisterRead(command.getExecutionAggregateId(), unitOfWork));
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public ExecutionDto createExecution(String acronym, String academicTerm, ExecutionCourse executionCourse,
-                                        UnitOfWork unitOfWork) {
+    public ExecutionDto createExecution(CreateExecutionCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        String acronym = command.getAcronym();
+        String academicTerm = command.getAcademicTerm();
+        ExecutionCourse executionCourse = command.getExecutionCourse();
         // [P3] NO_DUPLICATE_COURSE_EXECUTION
         for (Integer id : executionRepository.findExecutionIdsOfAllNonDeleted()) {
             Execution existing = (Execution) unitOfWorkService.aggregateLoadAndRegisterRead(id, unitOfWork);
@@ -64,19 +72,23 @@ public class ExecutionService {
         return executionFactory.createExecutionDto(execution);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void updateExecution(Integer executionAggregateId, String acronym, String academicTerm,
-                                UnitOfWork unitOfWork) {
+    public void updateExecution(UpdateExecutionCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
         Execution oldExecution = (Execution) unitOfWorkService.aggregateLoadAndRegisterRead(
-                executionAggregateId, unitOfWork);
+                command.getExecutionAggregateId(), unitOfWork);
         Execution newExecution = executionFactory.createExecutionCopy(oldExecution);
-        newExecution.setAcronym(acronym);
-        newExecution.setAcademicTerm(academicTerm);
+        newExecution.setAcronym(command.getAcronym());
+        newExecution.setAcademicTerm(command.getAcademicTerm());
         unitOfWorkService.registerChanged(newExecution, unitOfWork);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void deleteExecution(Integer executionAggregateId, UnitOfWork unitOfWork) {
+    public void deleteExecution(DeleteExecutionCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        Integer executionAggregateId = command.getExecutionAggregateId();
         Execution oldExecution = (Execution) unitOfWorkService.aggregateLoadAndRegisterRead(
                 executionAggregateId, unitOfWork);
         // Copy-on-write: avoids JPA auto-flush of managed entity before abort queries
@@ -86,21 +98,28 @@ public class ExecutionService {
         unitOfWorkService.registerEvent(new DeleteCourseExecutionEvent(executionAggregateId), unitOfWork);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void enrollStudentInExecution(Integer executionAggregateId, UserDto userDto, UnitOfWork unitOfWork) {
+    public void enrollStudentInExecution(EnrollStudentInExecutionCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        UserDto userDto = command.getUserDto();
         // [P3] INACTIVE_USER guard
         if (!userDto.isActive()) {
             throw new QuizzesFullException(INACTIVE_USER, userDto.getAggregateId());
         }
         Execution oldExecution = (Execution) unitOfWorkService.aggregateLoadAndRegisterRead(
-                executionAggregateId, unitOfWork);
+                command.getExecutionAggregateId(), unitOfWork);
         Execution newExecution = executionFactory.createExecutionCopy(oldExecution);
         newExecution.addStudent(new ExecutionStudent(userDto));
         unitOfWorkService.registerChanged(newExecution, unitOfWork);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void disenrollStudent(Integer executionAggregateId, Integer userId, UnitOfWork unitOfWork) {
+    public void disenrollStudent(DisenrollStudentFromExecutionCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        Integer executionAggregateId = command.getExecutionAggregateId();
+        Integer userId = command.getUserId();
         Execution oldExecution = (Execution) unitOfWorkService.aggregateLoadAndRegisterRead(
                 executionAggregateId, unitOfWork);
         Execution newExecution = executionFactory.createExecutionCopy(oldExecution);
@@ -113,11 +132,14 @@ public class ExecutionService {
                 new DisenrollStudentFromCourseExecutionEvent(executionAggregateId, userId), unitOfWork);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void updateStudentNameInExecution(Integer executionAggregateId, Integer userId, String name,
-                                             UnitOfWork unitOfWork) {
+    public void updateStudentNameInExecution(UpdateStudentNameInExecutionCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        Integer userId = command.getUserId();
+        String name = command.getName();
         Execution oldExecution = (Execution) unitOfWorkService.aggregateLoadAndRegisterRead(
-                executionAggregateId, unitOfWork);
+                command.getExecutionAggregateId(), unitOfWork);
         Execution newExecution = executionFactory.createExecutionCopy(oldExecution);
         newExecution.getStudents().stream()
                 .filter(s -> s.getUserAggregateId().equals(userId))
@@ -126,10 +148,13 @@ public class ExecutionService {
         unitOfWorkService.registerChanged(newExecution, unitOfWork);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void anonymizeStudentInExecution(Integer executionAggregateId, Integer userId, UnitOfWork unitOfWork) {
+    public void anonymizeStudentInExecution(AnonymizeStudentInExecutionCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        Integer userId = command.getUserId();
         Execution oldExecution = (Execution) unitOfWorkService.aggregateLoadAndRegisterRead(
-                executionAggregateId, unitOfWork);
+                command.getExecutionAggregateId(), unitOfWork);
         Execution newExecution = executionFactory.createExecutionCopy(oldExecution);
         newExecution.getStudents().stream()
                 .filter(s -> s.getUserAggregateId().equals(userId))
@@ -157,11 +182,13 @@ public class ExecutionService {
         unitOfWorkService.registerChanged(newExecution, unitOfWork);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public ExecutionStudentDto getStudentByExecutionIdAndUserId(Integer executionAggregateId, Integer userId,
-                                                                UnitOfWork unitOfWork) {
+    public ExecutionStudentDto getStudentByExecutionIdAndUserId(GetStudentByExecutionIdAndUserIdCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        Integer userId = command.getUserId();
         Execution execution = (Execution) unitOfWorkService.aggregateLoadAndRegisterRead(
-                executionAggregateId, unitOfWork);
+                command.getExecutionAggregateId(), unitOfWork);
         return execution.getStudents().stream()
                 .filter(s -> s.getUserAggregateId().equals(userId))
                 .findFirst()

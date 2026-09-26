@@ -10,6 +10,11 @@ import pt.ulisboa.tecnico.socialsoftware.ms.exception.SimulatorException
 import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventService
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.BeanConfigurationSagas
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.QuizzesFullSpockTest
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.ServiceMapping
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.topic.CreateTopicCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.topic.DeleteTopicCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.topic.GetTopicByIdCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.topic.UpdateTopicCommand
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.DeleteTopicEvent
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.UpdateTopicEvent
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.topic.aggregate.TopicCourse
@@ -37,12 +42,12 @@ class TopicServiceTest extends QuizzesFullSpockTest {
         input.name = TOPIC_NAME_1
 
         when:
-        def dto = topicService.createTopic(input, new TopicCourse(courseDto),
-                unitOfWorkService.createUnitOfWork("createTopic"))
+        def dto = topicService.createTopic(new CreateTopicCommand(unitOfWorkService.createUnitOfWork("createTopic"),
+                ServiceMapping.TOPIC.serviceName, input, new TopicCourse(courseDto)))
 
         then: 'read back through a second, fresh UnitOfWork'
-        def readBack = topicService.getTopicById(dto.aggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = topicService.getTopicById(new GetTopicByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.TOPIC.serviceName, dto.aggregateId))
         readBack.name == TOPIC_NAME_1
         readBack.courseId == courseDto.aggregateId
     }
@@ -50,8 +55,8 @@ class TopicServiceTest extends QuizzesFullSpockTest {
     def "getTopicById: not found throws SimulatorException"() {
         // Spec: plan.md §3 Topic — GetTopicById not-found path (Path A: aggregateLoadAndRegisterRead)
         when:
-        topicService.getTopicById(NONEXISTENT_AGGREGATE_ID,
-                unitOfWorkService.createUnitOfWork("getTopicById"))
+        topicService.getTopicById(new GetTopicByIdCommand(unitOfWorkService.createUnitOfWork("getTopicById"),
+                ServiceMapping.TOPIC.serviceName, NONEXISTENT_AGGREGATE_ID))
 
         then:
         def ex = thrown(SimulatorException)
@@ -68,11 +73,12 @@ class TopicServiceTest extends QuizzesFullSpockTest {
         update.name = TOPIC_NAME_UPDATED
 
         when:
-        topicService.updateTopic(update, unitOfWorkService.createUnitOfWork("updateTopic"))
+        topicService.updateTopic(new UpdateTopicCommand(unitOfWorkService.createUnitOfWork("updateTopic"),
+                ServiceMapping.TOPIC.serviceName, update))
 
         then: 'read back through a second, fresh UnitOfWork'
-        def readBack = topicService.getTopicById(existing.aggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = topicService.getTopicById(new GetTopicByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.TOPIC.serviceName, existing.aggregateId))
         readBack.name == TOPIC_NAME_UPDATED
     }
 
@@ -83,12 +89,12 @@ class TopicServiceTest extends QuizzesFullSpockTest {
         def existing = createTopic(courseDto.aggregateId, TOPIC_NAME_1)
 
         when:
-        topicService.deleteTopic(existing.aggregateId,
-                unitOfWorkService.createUnitOfWork("deleteTopic"))
+        topicService.deleteTopic(new DeleteTopicCommand(unitOfWorkService.createUnitOfWork("deleteTopic"),
+                ServiceMapping.TOPIC.serviceName, existing.aggregateId))
 
         and: 'verify topic is no longer retrievable'
-        topicService.getTopicById(existing.aggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        topicService.getTopicById(new GetTopicByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.TOPIC.serviceName, existing.aggregateId))
 
         then:
         def ex = thrown(SimulatorException)
@@ -105,7 +111,8 @@ class TopicServiceTest extends QuizzesFullSpockTest {
         update.name = TOPIC_NAME_UPDATED
 
         when:
-        topicService.updateTopic(update, unitOfWorkService.createUnitOfWork("updateTopic"))
+        topicService.updateTopic(new UpdateTopicCommand(unitOfWorkService.createUnitOfWork("updateTopic"),
+                ServiceMapping.TOPIC.serviceName, update))
 
         then:
         def events = eventService.getAllEvents().findAll { it instanceof UpdateTopicEvent }
@@ -122,7 +129,8 @@ class TopicServiceTest extends QuizzesFullSpockTest {
         def topic = createTopic(courseDto.aggregateId, TOPIC_NAME_1)
 
         when:
-        topicService.deleteTopic(topic.aggregateId, unitOfWorkService.createUnitOfWork("deleteTopic"))
+        topicService.deleteTopic(new DeleteTopicCommand(unitOfWorkService.createUnitOfWork("deleteTopic"),
+                ServiceMapping.TOPIC.serviceName, topic.aggregateId))
 
         then:
         def events = eventService.getAllEvents().findAll { it instanceof DeleteTopicEvent }
@@ -140,8 +148,8 @@ class TopicServiceTest extends QuizzesFullSpockTest {
         def countBefore = eventService.getAllEvents().size()
 
         when:
-        topicService.createTopic(input, new TopicCourse(courseDto),
-                unitOfWorkService.createUnitOfWork("createTopic"))
+        topicService.createTopic(new CreateTopicCommand(unitOfWorkService.createUnitOfWork("createTopic"),
+                ServiceMapping.TOPIC.serviceName, input, new TopicCourse(courseDto)))
 
         then:
         eventService.getAllEvents().size() == countBefore

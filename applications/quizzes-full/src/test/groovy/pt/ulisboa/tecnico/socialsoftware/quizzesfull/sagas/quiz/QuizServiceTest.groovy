@@ -10,6 +10,10 @@ import pt.ulisboa.tecnico.socialsoftware.ms.exception.SimulatorException
 import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventService
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.BeanConfigurationSagas
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.QuizzesFullSpockTest
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.ServiceMapping
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.quiz.CreateQuizCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.quiz.GetQuizByIdCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.quiz.UpdateQuizCommand
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.InvalidateQuizEvent
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.quiz.aggregate.Quiz
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.quiz.aggregate.QuizExecution
@@ -42,12 +46,12 @@ class QuizServiceTest extends QuizzesFullSpockTest {
         def questions = [new QuizQuestion(questionDto)] as Set
 
         when:
-        def dto = quizService.createQuiz("Test Quiz", availableDate, conclusionDate, resultsDate,
-                QuizType.GENERATED, quizExecution, questions,
-                unitOfWorkService.createUnitOfWork("createQuiz"))
+        def dto = quizService.createQuiz(new CreateQuizCommand(unitOfWorkService.createUnitOfWork("createQuiz"),
+                ServiceMapping.QUIZ.serviceName, "Test Quiz", availableDate, conclusionDate, resultsDate,
+                QuizType.GENERATED, quizExecution, questions))
 
         then: 'read back through a second, fresh UnitOfWork'
-        def readBack = quizService.getQuizById(dto.aggregateId, unitOfWorkService.createUnitOfWork("check"))
+        def readBack = quizService.getQuizById(new GetQuizByIdCommand(unitOfWorkService.createUnitOfWork("check"), ServiceMapping.QUIZ.serviceName, dto.aggregateId))
         readBack.title == "Test Quiz"
         readBack.executionId == executionDto.aggregateId
         readBack.questionIds.contains(questionDto.aggregateId)
@@ -57,7 +61,7 @@ class QuizServiceTest extends QuizzesFullSpockTest {
     def "getQuizById: not found throws SimulatorException"() {
         // Spec: plan.md §6 Quiz — GetQuizById not-found path (Path A: aggregateLoadAndRegisterRead)
         when:
-        quizService.getQuizById(NONEXISTENT_AGGREGATE_ID, unitOfWorkService.createUnitOfWork("getQuizById"))
+        quizService.getQuizById(new GetQuizByIdCommand(unitOfWorkService.createUnitOfWork("getQuizById"), ServiceMapping.QUIZ.serviceName, NONEXISTENT_AGGREGATE_ID))
 
         then:
         def ex = thrown(SimulatorException)
@@ -78,11 +82,12 @@ class QuizServiceTest extends QuizzesFullSpockTest {
         def newQuestions = [new QuizQuestion(questionDto2)] as Set
 
         when:
-        quizService.updateQuiz(existing.aggregateId, newAvailableDate, newConclusionDate, newResultsDate,
-                newQuestions, unitOfWorkService.createUnitOfWork("updateQuiz"))
+        quizService.updateQuiz(new UpdateQuizCommand(unitOfWorkService.createUnitOfWork("updateQuiz"),
+                ServiceMapping.QUIZ.serviceName, existing.aggregateId, newAvailableDate, newConclusionDate, newResultsDate,
+                newQuestions))
 
         then: 'read back through a second, fresh UnitOfWork'
-        def readBack = quizService.getQuizById(existing.aggregateId, unitOfWorkService.createUnitOfWork("check"))
+        def readBack = quizService.getQuizById(new GetQuizByIdCommand(unitOfWorkService.createUnitOfWork("check"), ServiceMapping.QUIZ.serviceName, existing.aggregateId))
         readBack.availableDate == newAvailableDate
         readBack.questionIds.contains(questionDto2.aggregateId)
         !readBack.questionIds.contains(questionDto1.aggregateId)
@@ -91,9 +96,9 @@ class QuizServiceTest extends QuizzesFullSpockTest {
     def "updateQuiz: not found throws SimulatorException"() {
         // Spec: plan.md §6 Quiz — UpdateQuiz not-found path (Path A: aggregateLoadAndRegisterRead)
         when:
-        quizService.updateQuiz(NONEXISTENT_AGGREGATE_ID, LocalDateTime.now().plusDays(1),
-                LocalDateTime.now().plusDays(2), LocalDateTime.now().plusDays(3), [] as Set,
-                unitOfWorkService.createUnitOfWork("updateQuiz"))
+        quizService.updateQuiz(new UpdateQuizCommand(unitOfWorkService.createUnitOfWork("updateQuiz"),
+                ServiceMapping.QUIZ.serviceName, NONEXISTENT_AGGREGATE_ID, LocalDateTime.now().plusDays(1),
+                LocalDateTime.now().plusDays(2), LocalDateTime.now().plusDays(3), [] as Set))
 
         then:
         def ex = thrown(SimulatorException)
@@ -138,7 +143,7 @@ class QuizServiceTest extends QuizzesFullSpockTest {
                 unitOfWorkService.createUnitOfWork("removeQuestionFromQuiz"))
 
         and: 'verify quiz is no longer retrievable'
-        quizService.getQuizById(quizDto.aggregateId, unitOfWorkService.createUnitOfWork("check"))
+        quizService.getQuizById(new GetQuizByIdCommand(unitOfWorkService.createUnitOfWork("check"), ServiceMapping.QUIZ.serviceName, quizDto.aggregateId))
 
         then:
         def ex = thrown(SimulatorException)
@@ -158,7 +163,7 @@ class QuizServiceTest extends QuizzesFullSpockTest {
         quizService.invalidateQuiz(quizDto.aggregateId, unitOfWorkService.createUnitOfWork("invalidateQuiz"))
 
         and: 'verify quiz is no longer retrievable'
-        quizService.getQuizById(quizDto.aggregateId, unitOfWorkService.createUnitOfWork("check"))
+        quizService.getQuizById(new GetQuizByIdCommand(unitOfWorkService.createUnitOfWork("check"), ServiceMapping.QUIZ.serviceName, quizDto.aggregateId))
 
         then:
         def ex = thrown(SimulatorException)

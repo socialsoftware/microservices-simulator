@@ -5,15 +5,19 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ulisboa.tecnico.socialsoftware.ms.aggregate.AggregateIdGeneratorService;
+import pt.ulisboa.tecnico.socialsoftware.ms.messaging.api.CommandHandler;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.unitOfWork.UnitOfWork;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.unitOfWork.UnitOfWorkService;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.aggregate.GenericSagaState;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.aggregate.SagaAggregate;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.question.CreateQuestionCommand;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.question.DeleteQuestionCommand;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.question.GetQuestionByIdCommand;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.question.GetQuestionsByCourseExecutionIdCommand;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.question.UpdateQuestionCommand;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.DeleteQuestionEvent;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.UpdateQuestionEvent;
-import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.question.aggregate.Option;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.question.aggregate.Question;
-import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.question.aggregate.QuestionCourse;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.question.aggregate.QuestionCustomRepository;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.question.aggregate.QuestionDto;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.question.aggregate.QuestionFactory;
@@ -40,25 +44,33 @@ public class QuestionService {
         this.questionRepository = questionRepository;
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public QuestionDto getQuestionById(Integer questionAggregateId, UnitOfWork unitOfWork) {
+    public QuestionDto getQuestionById(GetQuestionByIdCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
         return questionFactory.createQuestionDto(
-                (Question) unitOfWorkService.aggregateLoadAndRegisterRead(questionAggregateId, unitOfWork));
+                (Question) unitOfWorkService.aggregateLoadAndRegisterRead(command.getQuestionAggregateId(), unitOfWork));
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public QuestionDto createQuestion(String title, String content, QuestionCourse questionCourse,
-                                      Set<Option> options, Set<QuestionTopic> topics,
-                                      UnitOfWork unitOfWork) {
+    public QuestionDto createQuestion(CreateQuestionCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
         Integer aggregateId = aggregateIdGeneratorService.getNewAggregateId();
-        Question question = questionFactory.createQuestion(aggregateId, title, content, questionCourse, options, topics);
+        Question question = questionFactory.createQuestion(aggregateId, command.getTitle(), command.getContent(),
+                command.getQuestionCourse(), command.getOptions(), command.getTopics());
         unitOfWorkService.registerChanged(question, unitOfWork);
         return questionFactory.createQuestionDto(question);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void updateQuestion(Integer questionAggregateId, String title, String content,
-                               Set<QuestionTopic> topics, UnitOfWork unitOfWork) {
+    public void updateQuestion(UpdateQuestionCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        Integer questionAggregateId = command.getQuestionAggregateId();
+        String title = command.getTitle();
+        String content = command.getContent();
+        Set<QuestionTopic> topics = command.getTopics();
         Question oldQuestion = (Question) unitOfWorkService.aggregateLoadAndRegisterRead(
                 questionAggregateId, unitOfWork);
         Question newQuestion = questionFactory.createQuestionCopy(oldQuestion);
@@ -70,9 +82,11 @@ public class QuestionService {
                 new UpdateQuestionEvent(questionAggregateId, title, content), unitOfWork);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public List<QuestionDto> getQuestionsByCourseExecutionId(Integer courseAggregateId, UnitOfWork unitOfWork) {
-        return questionRepository.findQuestionIdsByCourseId(courseAggregateId).stream()
+    public List<QuestionDto> getQuestionsByCourseExecutionId(GetQuestionsByCourseExecutionIdCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        return questionRepository.findQuestionIdsByCourseId(command.getCourseAggregateId()).stream()
                 .map(id -> (Question) unitOfWorkService.aggregateLoadAndRegisterRead(id, unitOfWork))
                 .map(q -> questionFactory.createQuestionDto(q))
                 .collect(Collectors.toList());
@@ -107,8 +121,11 @@ public class QuestionService {
         unitOfWorkService.registerChanged(newQuestion, unitOfWork);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void deleteQuestion(Integer questionAggregateId, UnitOfWork unitOfWork) {
+    public void deleteQuestion(DeleteQuestionCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        Integer questionAggregateId = command.getQuestionAggregateId();
         Question oldQuestion = (Question) unitOfWorkService.aggregateLoadAndRegisterRead(
                 questionAggregateId, unitOfWork);
         Question newQuestion = questionFactory.createQuestionCopy(oldQuestion);

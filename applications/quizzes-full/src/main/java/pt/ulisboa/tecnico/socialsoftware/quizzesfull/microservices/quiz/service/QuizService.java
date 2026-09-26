@@ -5,20 +5,21 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ulisboa.tecnico.socialsoftware.ms.aggregate.AggregateIdGeneratorService;
+import pt.ulisboa.tecnico.socialsoftware.ms.messaging.api.CommandHandler;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.unitOfWork.UnitOfWork;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.unitOfWork.UnitOfWorkService;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.aggregate.GenericSagaState;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.aggregate.SagaAggregate;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.quiz.CreateQuizCommand;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.quiz.GetQuizByIdCommand;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.quiz.UpdateQuizCommand;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.InvalidateQuizEvent;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.quiz.aggregate.Quiz;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.quiz.aggregate.QuizCustomRepository;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.quiz.aggregate.QuizDto;
-import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.quiz.aggregate.QuizExecution;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.quiz.aggregate.QuizFactory;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.quiz.aggregate.QuizQuestion;
-import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.quiz.aggregate.QuizType;
 
-import java.time.LocalDateTime;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -39,33 +40,36 @@ public class QuizService {
         this.quizRepository = quizRepository;
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public QuizDto getQuizById(Integer quizAggregateId, UnitOfWork unitOfWork) {
+    public QuizDto getQuizById(GetQuizByIdCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
         return quizFactory.createQuizDto(
-                (Quiz) unitOfWorkService.aggregateLoadAndRegisterRead(quizAggregateId, unitOfWork));
+                (Quiz) unitOfWorkService.aggregateLoadAndRegisterRead(command.getQuizAggregateId(), unitOfWork));
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public QuizDto createQuiz(String title, LocalDateTime availableDate, LocalDateTime conclusionDate,
-                               LocalDateTime resultsDate, QuizType quizType,
-                               QuizExecution quizExecution, Set<QuizQuestion> questions,
-                               UnitOfWork unitOfWork) {
+    public QuizDto createQuiz(CreateQuizCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
         Integer aggregateId = aggregateIdGeneratorService.getNewAggregateId();
-        Quiz quiz = quizFactory.createQuiz(aggregateId, title, availableDate, conclusionDate,
-                resultsDate, quizType, quizExecution, questions);
+        Quiz quiz = quizFactory.createQuiz(aggregateId, command.getTitle(), command.getAvailableDate(),
+                command.getConclusionDate(), command.getResultsDate(), command.getQuizType(),
+                command.getQuizExecution(), command.getQuestions());
         unitOfWorkService.registerChanged(quiz, unitOfWork);
         return quizFactory.createQuizDto(quiz);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void updateQuiz(Integer quizAggregateId, LocalDateTime availableDate, LocalDateTime conclusionDate,
-                            LocalDateTime resultsDate, Set<QuizQuestion> questions,
-                            UnitOfWork unitOfWork) {
-        Quiz oldQuiz = (Quiz) unitOfWorkService.aggregateLoadAndRegisterRead(quizAggregateId, unitOfWork);
+    public void updateQuiz(UpdateQuizCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        Quiz oldQuiz = (Quiz) unitOfWorkService.aggregateLoadAndRegisterRead(command.getQuizAggregateId(), unitOfWork);
         Quiz newQuiz = quizFactory.createQuizCopy(oldQuiz);
-        newQuiz.setAvailableDate(availableDate);
-        newQuiz.setConclusionDate(conclusionDate);
-        newQuiz.setResultsDate(resultsDate);
+        newQuiz.setAvailableDate(command.getAvailableDate());
+        newQuiz.setConclusionDate(command.getConclusionDate());
+        newQuiz.setResultsDate(command.getResultsDate());
+        Set<QuizQuestion> questions = command.getQuestions();
         if (questions != null) {
             newQuiz.setQuestions(questions);
         }

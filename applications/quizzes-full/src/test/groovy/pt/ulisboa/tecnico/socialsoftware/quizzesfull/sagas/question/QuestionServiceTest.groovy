@@ -10,6 +10,12 @@ import pt.ulisboa.tecnico.socialsoftware.ms.exception.SimulatorException
 import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventService
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.BeanConfigurationSagas
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.QuizzesFullSpockTest
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.ServiceMapping
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.question.CreateQuestionCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.question.DeleteQuestionCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.question.GetQuestionByIdCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.question.GetQuestionsByCourseExecutionIdCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.question.UpdateQuestionCommand
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.DeleteQuestionEvent
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.UpdateQuestionEvent
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.question.aggregate.Option
@@ -44,12 +50,12 @@ class QuestionServiceTest extends QuizzesFullSpockTest {
         def options = [new Option(1, 1, "Option A", true), new Option(2, 2, "Option B", false)] as Set
 
         when:
-        def dto = questionService.createQuestion(QUESTION_TITLE_1, QUESTION_CONTENT_1, questionCourse, options,
-                topics, unitOfWorkService.createUnitOfWork("createQuestion"))
+        def dto = questionService.createQuestion(new CreateQuestionCommand(unitOfWorkService.createUnitOfWork("createQuestion"),
+                ServiceMapping.QUESTION.serviceName, QUESTION_TITLE_1, QUESTION_CONTENT_1, questionCourse, options, topics))
 
         then: 'read back through a second, fresh UnitOfWork'
-        def readBack = questionService.getQuestionById(dto.aggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = questionService.getQuestionById(new GetQuestionByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.QUESTION.serviceName, dto.aggregateId))
         readBack.title == QUESTION_TITLE_1
         readBack.content == QUESTION_CONTENT_1
         readBack.courseAggregateId == courseDto.aggregateId
@@ -61,8 +67,8 @@ class QuestionServiceTest extends QuizzesFullSpockTest {
     def "getQuestionById: not found throws SimulatorException"() {
         // Spec: plan.md §5 Question — GetQuestionById not-found path (Path A: aggregateLoadAndRegisterRead)
         when:
-        questionService.getQuestionById(NONEXISTENT_AGGREGATE_ID,
-                unitOfWorkService.createUnitOfWork("getQuestionById"))
+        questionService.getQuestionById(new GetQuestionByIdCommand(unitOfWorkService.createUnitOfWork("getQuestionById"),
+                ServiceMapping.QUESTION.serviceName, NONEXISTENT_AGGREGATE_ID))
 
         then:
         def ex = thrown(SimulatorException)
@@ -78,12 +84,12 @@ class QuestionServiceTest extends QuizzesFullSpockTest {
         def topics = [new QuestionTopic(topicDto)] as Set
 
         when:
-        questionService.updateQuestion(existing.aggregateId, QUESTION_TITLE_UPDATED, QUESTION_CONTENT_UPDATED,
-                topics, unitOfWorkService.createUnitOfWork("updateQuestion"))
+        questionService.updateQuestion(new UpdateQuestionCommand(unitOfWorkService.createUnitOfWork("updateQuestion"),
+                ServiceMapping.QUESTION.serviceName, existing.aggregateId, QUESTION_TITLE_UPDATED, QUESTION_CONTENT_UPDATED, topics))
 
         then: 'read back through a second, fresh UnitOfWork'
-        def readBack = questionService.getQuestionById(existing.aggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = questionService.getQuestionById(new GetQuestionByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.QUESTION.serviceName, existing.aggregateId))
         readBack.title == QUESTION_TITLE_UPDATED
         readBack.content == QUESTION_CONTENT_UPDATED
     }
@@ -98,12 +104,12 @@ class QuestionServiceTest extends QuizzesFullSpockTest {
         def newTopics = [new QuestionTopic(topicDto2)] as Set
 
         when:
-        questionService.updateQuestion(existing.aggregateId, QUESTION_TITLE_1, QUESTION_CONTENT_1,
-                newTopics, unitOfWorkService.createUnitOfWork("updateQuestion"))
+        questionService.updateQuestion(new UpdateQuestionCommand(unitOfWorkService.createUnitOfWork("updateQuestion"),
+                ServiceMapping.QUESTION.serviceName, existing.aggregateId, QUESTION_TITLE_1, QUESTION_CONTENT_1, newTopics))
 
         then: 'read back through a second, fresh UnitOfWork'
-        def readBack = questionService.getQuestionById(existing.aggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = questionService.getQuestionById(new GetQuestionByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.QUESTION.serviceName, existing.aggregateId))
         readBack.topicIds.contains(topicDto2.aggregateId)
         !readBack.topicIds.contains(topicDto1.aggregateId)
     }
@@ -111,8 +117,8 @@ class QuestionServiceTest extends QuizzesFullSpockTest {
     def "updateQuestion: not found throws SimulatorException"() {
         // Spec: plan.md §5 Question — UpdateQuestion not-found path (Path A: aggregateLoadAndRegisterRead)
         when:
-        questionService.updateQuestion(NONEXISTENT_AGGREGATE_ID, QUESTION_TITLE_1, QUESTION_CONTENT_1,
-                [] as Set, unitOfWorkService.createUnitOfWork("updateQuestion"))
+        questionService.updateQuestion(new UpdateQuestionCommand(unitOfWorkService.createUnitOfWork("updateQuestion"),
+                ServiceMapping.QUESTION.serviceName, NONEXISTENT_AGGREGATE_ID, QUESTION_TITLE_1, QUESTION_CONTENT_1, [] as Set))
 
         then:
         def ex = thrown(SimulatorException)
@@ -127,12 +133,12 @@ class QuestionServiceTest extends QuizzesFullSpockTest {
         def existing = createQuestion(courseDto.aggregateId, [topicDto.aggregateId], QUESTION_TITLE_1, QUESTION_CONTENT_1)
 
         when:
-        questionService.deleteQuestion(existing.aggregateId,
-                unitOfWorkService.createUnitOfWork("deleteQuestion"))
+        questionService.deleteQuestion(new DeleteQuestionCommand(unitOfWorkService.createUnitOfWork("deleteQuestion"),
+                ServiceMapping.QUESTION.serviceName, existing.aggregateId))
 
         and: 'verify question is no longer retrievable'
-        questionService.getQuestionById(existing.aggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        questionService.getQuestionById(new GetQuestionByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.QUESTION.serviceName, existing.aggregateId))
 
         then:
         def ex = thrown(SimulatorException)
@@ -142,8 +148,8 @@ class QuestionServiceTest extends QuizzesFullSpockTest {
     def "deleteQuestion: not found throws SimulatorException"() {
         // Spec: plan.md §5 Question — DeleteQuestion not-found path (Path A: aggregateLoadAndRegisterRead)
         when:
-        questionService.deleteQuestion(NONEXISTENT_AGGREGATE_ID,
-                unitOfWorkService.createUnitOfWork("deleteQuestion"))
+        questionService.deleteQuestion(new DeleteQuestionCommand(unitOfWorkService.createUnitOfWork("deleteQuestion"),
+                ServiceMapping.QUESTION.serviceName, NONEXISTENT_AGGREGATE_ID))
 
         then:
         def ex = thrown(SimulatorException)
@@ -156,8 +162,9 @@ class QuestionServiceTest extends QuizzesFullSpockTest {
         def courseDto = createCourse(COURSE_NAME_1, COURSE_TYPE_TECNICO)
 
         when:
-        def result = questionService.getQuestionsByCourseExecutionId(courseDto.aggregateId,
-                unitOfWorkService.createUnitOfWork("getQuestionsByCourseExecutionId"))
+        def result = questionService.getQuestionsByCourseExecutionId(new GetQuestionsByCourseExecutionIdCommand(
+                unitOfWorkService.createUnitOfWork("getQuestionsByCourseExecutionId"),
+                ServiceMapping.QUESTION.serviceName, courseDto.aggregateId))
 
         then:
         result.isEmpty()
@@ -172,8 +179,8 @@ class QuestionServiceTest extends QuizzesFullSpockTest {
         def topics = [new QuestionTopic(topicDto)] as Set
 
         when:
-        questionService.updateQuestion(question.aggregateId, QUESTION_TITLE_UPDATED, QUESTION_CONTENT_UPDATED,
-                topics, unitOfWorkService.createUnitOfWork("updateQuestion"))
+        questionService.updateQuestion(new UpdateQuestionCommand(unitOfWorkService.createUnitOfWork("updateQuestion"),
+                ServiceMapping.QUESTION.serviceName, question.aggregateId, QUESTION_TITLE_UPDATED, QUESTION_CONTENT_UPDATED, topics))
 
         then:
         def events = eventService.getAllEvents().findAll { it instanceof UpdateQuestionEvent }
@@ -192,7 +199,8 @@ class QuestionServiceTest extends QuizzesFullSpockTest {
         def question = createQuestion(courseDto.aggregateId, [topicDto.aggregateId], QUESTION_TITLE_1, QUESTION_CONTENT_1)
 
         when:
-        questionService.deleteQuestion(question.aggregateId, unitOfWorkService.createUnitOfWork("deleteQuestion"))
+        questionService.deleteQuestion(new DeleteQuestionCommand(unitOfWorkService.createUnitOfWork("deleteQuestion"),
+                ServiceMapping.QUESTION.serviceName, question.aggregateId))
 
         then:
         def events = eventService.getAllEvents().findAll { it instanceof DeleteQuestionEvent }
@@ -213,8 +221,8 @@ class QuestionServiceTest extends QuizzesFullSpockTest {
         def countBefore = eventService.getAllEvents().size()
 
         when:
-        questionService.createQuestion(QUESTION_TITLE_1, QUESTION_CONTENT_1, questionCourse, options, topics,
-                unitOfWorkService.createUnitOfWork("createQuestion"))
+        questionService.createQuestion(new CreateQuestionCommand(unitOfWorkService.createUnitOfWork("createQuestion"),
+                ServiceMapping.QUESTION.serviceName, QUESTION_TITLE_1, QUESTION_CONTENT_1, questionCourse, options, topics))
 
         then:
         eventService.getAllEvents().size() == countBefore

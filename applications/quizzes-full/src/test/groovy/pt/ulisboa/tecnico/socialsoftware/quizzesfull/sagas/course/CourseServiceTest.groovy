@@ -8,6 +8,11 @@ import pt.ulisboa.tecnico.socialsoftware.ms.exception.SimulatorErrorMessage
 import pt.ulisboa.tecnico.socialsoftware.ms.exception.SimulatorException
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.BeanConfigurationSagas
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.QuizzesFullSpockTest
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.ServiceMapping
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.course.CreateCourseCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.course.DeleteCourseCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.course.GetCourseByIdCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.course.UpdateCourseCommand
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.exception.QuizzesFullErrorMessage
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.exception.QuizzesFullException
 
@@ -22,12 +27,12 @@ class CourseServiceTest extends QuizzesFullSpockTest {
     def "createCourse: persisted and readable through a fresh UnitOfWork (TECNICO)"() {
         // Spec: plan.md §1 Course — CreateCourse postconditions
         when:
-        def dto = courseService.createCourse(COURSE_NAME_1, COURSE_TYPE_TECNICO,
-                unitOfWorkService.createUnitOfWork("createCourse"))
+        def dto = courseService.createCourse(new CreateCourseCommand(unitOfWorkService.createUnitOfWork("createCourse"),
+                ServiceMapping.COURSE.serviceName, COURSE_NAME_1, COURSE_TYPE_TECNICO))
 
         then: 'read back through a second, fresh UnitOfWork'
-        def readBack = courseService.getCourseById(dto.aggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = courseService.getCourseById(new GetCourseByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.COURSE.serviceName, dto.aggregateId))
         readBack.name == COURSE_NAME_1
         readBack.type == COURSE_TYPE_TECNICO
     }
@@ -35,12 +40,12 @@ class CourseServiceTest extends QuizzesFullSpockTest {
     def "createCourse: persisted and readable through a fresh UnitOfWork (EXTERNAL)"() {
         // Spec: plan.md §1 Course — CreateCourse postconditions
         when:
-        def dto = courseService.createCourse(COURSE_NAME_2, COURSE_TYPE_EXTERNAL,
-                unitOfWorkService.createUnitOfWork("createCourse"))
+        def dto = courseService.createCourse(new CreateCourseCommand(unitOfWorkService.createUnitOfWork("createCourse"),
+                ServiceMapping.COURSE.serviceName, COURSE_NAME_2, COURSE_TYPE_EXTERNAL))
 
         then: 'read back through a second, fresh UnitOfWork'
-        def readBack = courseService.getCourseById(dto.aggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = courseService.getCourseById(new GetCourseByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.COURSE.serviceName, dto.aggregateId))
         readBack.name == COURSE_NAME_2
         readBack.type == COURSE_TYPE_EXTERNAL
     }
@@ -48,8 +53,8 @@ class CourseServiceTest extends QuizzesFullSpockTest {
     def "getCourseById: not found throws SimulatorException"() {
         // Spec: plan.md §1 Course — GetCourseById not-found path (Path A: aggregateLoadAndRegisterRead)
         when:
-        courseService.getCourseById(NONEXISTENT_AGGREGATE_ID,
-                unitOfWorkService.createUnitOfWork("getCourseById"))
+        courseService.getCourseById(new GetCourseByIdCommand(unitOfWorkService.createUnitOfWork("getCourseById"),
+                ServiceMapping.COURSE.serviceName, NONEXISTENT_AGGREGATE_ID))
 
         then:
         def ex = thrown(SimulatorException)
@@ -62,8 +67,8 @@ class CourseServiceTest extends QuizzesFullSpockTest {
         def existing = createCourse(COURSE_NAME_1, COURSE_TYPE_TECNICO)
 
         when:
-        courseService.updateCourse(existing.aggregateId, "New Name", COURSE_TYPE_EXTERNAL,
-                unitOfWorkService.createUnitOfWork("updateCourse"))
+        courseService.updateCourse(new UpdateCourseCommand(unitOfWorkService.createUnitOfWork("updateCourse"),
+                ServiceMapping.COURSE.serviceName, existing.aggregateId, "New Name", COURSE_TYPE_EXTERNAL))
 
         then:
         def ex = thrown(QuizzesFullException)
@@ -76,12 +81,12 @@ class CourseServiceTest extends QuizzesFullSpockTest {
         def existing = createCourse(COURSE_NAME_1, COURSE_TYPE_TECNICO)
 
         when:
-        courseService.deleteCourse(existing.aggregateId,
-                unitOfWorkService.createUnitOfWork("deleteCourse"))
+        courseService.deleteCourse(new DeleteCourseCommand(unitOfWorkService.createUnitOfWork("deleteCourse"),
+                ServiceMapping.COURSE.serviceName, existing.aggregateId))
 
         and: 'verify course is no longer retrievable'
-        courseService.getCourseById(existing.aggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        courseService.getCourseById(new GetCourseByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.COURSE.serviceName, existing.aggregateId))
 
         then:
         def ex = thrown(SimulatorException)

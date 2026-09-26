@@ -10,6 +10,17 @@ import pt.ulisboa.tecnico.socialsoftware.ms.exception.SimulatorException
 import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventService
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.BeanConfigurationSagas
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.QuizzesFullSpockTest
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.ServiceMapping
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.execution.AnonymizeStudentInExecutionCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.execution.CreateExecutionCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.execution.DeleteExecutionCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.execution.DisenrollStudentFromExecutionCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.execution.EnrollStudentInExecutionCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.execution.GetExecutionByIdCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.execution.GetStudentByExecutionIdAndUserIdCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.execution.UpdateExecutionCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.execution.UpdateStudentNameInExecutionCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.user.CreateUserCommand
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.DeleteCourseExecutionEvent
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.DisenrollStudentFromCourseExecutionEvent
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.exception.QuizzesFullErrorMessage
@@ -39,12 +50,12 @@ class ExecutionServiceTest extends QuizzesFullSpockTest {
         def courseDto = createCourse(COURSE_NAME_1, COURSE_TYPE_TECNICO)
 
         when:
-        def dto = executionService.createExecution(ACRONYM_1, ACADEMIC_TERM_1, new ExecutionCourse(courseDto),
-                unitOfWorkService.createUnitOfWork("createExecution"))
+        def dto = executionService.createExecution(new CreateExecutionCommand(unitOfWorkService.createUnitOfWork("createExecution"),
+                ServiceMapping.EXECUTION.serviceName, ACRONYM_1, ACADEMIC_TERM_1, new ExecutionCourse(courseDto)))
 
         then: 'read back through a second, fresh UnitOfWork'
-        def readBack = executionService.getExecutionById(dto.aggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = executionService.getExecutionById(new GetExecutionByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.EXECUTION.serviceName, dto.aggregateId))
         readBack.acronym == ACRONYM_1
         readBack.academicTerm == ACADEMIC_TERM_1
         readBack.courseId == courseDto.aggregateId
@@ -54,12 +65,12 @@ class ExecutionServiceTest extends QuizzesFullSpockTest {
         // Spec: plan.md §4 Execution — rule NO_DUPLICATE_COURSE_EXECUTION (P3 own-table uniqueness)
         given:
         def courseDto = createCourse(COURSE_NAME_1, COURSE_TYPE_TECNICO)
-        executionService.createExecution(ACRONYM_1, ACADEMIC_TERM_1, new ExecutionCourse(courseDto),
-                unitOfWorkService.createUnitOfWork("createExecution"))
+        executionService.createExecution(new CreateExecutionCommand(unitOfWorkService.createUnitOfWork("createExecution"),
+                ServiceMapping.EXECUTION.serviceName, ACRONYM_1, ACADEMIC_TERM_1, new ExecutionCourse(courseDto)))
 
         when:
-        executionService.createExecution(ACRONYM_1, ACADEMIC_TERM_1, new ExecutionCourse(courseDto),
-                unitOfWorkService.createUnitOfWork("createExecution2"))
+        executionService.createExecution(new CreateExecutionCommand(unitOfWorkService.createUnitOfWork("createExecution2"),
+                ServiceMapping.EXECUTION.serviceName, ACRONYM_1, ACADEMIC_TERM_1, new ExecutionCourse(courseDto)))
 
         then:
         def ex = thrown(QuizzesFullException)
@@ -70,12 +81,12 @@ class ExecutionServiceTest extends QuizzesFullSpockTest {
         // Spec: plan.md §4 Execution — rule NO_DUPLICATE_COURSE_EXECUTION, satisfying-value case
         given:
         def courseDto = createCourse(COURSE_NAME_1, COURSE_TYPE_TECNICO)
-        executionService.createExecution(ACRONYM_1, ACADEMIC_TERM_1, new ExecutionCourse(courseDto),
-                unitOfWorkService.createUnitOfWork("createExecution"))
+        executionService.createExecution(new CreateExecutionCommand(unitOfWorkService.createUnitOfWork("createExecution"),
+                ServiceMapping.EXECUTION.serviceName, ACRONYM_1, ACADEMIC_TERM_1, new ExecutionCourse(courseDto)))
 
         when:
-        def dto = executionService.createExecution(ACRONYM_2, ACADEMIC_TERM_1, new ExecutionCourse(courseDto),
-                unitOfWorkService.createUnitOfWork("createExecution2"))
+        def dto = executionService.createExecution(new CreateExecutionCommand(unitOfWorkService.createUnitOfWork("createExecution2"),
+                ServiceMapping.EXECUTION.serviceName, ACRONYM_2, ACADEMIC_TERM_1, new ExecutionCourse(courseDto)))
 
         then:
         dto.aggregateId != null
@@ -85,8 +96,8 @@ class ExecutionServiceTest extends QuizzesFullSpockTest {
     def "getExecutionById: not found throws SimulatorException"() {
         // Spec: plan.md §4 Execution — GetExecutionById not-found path (Path A: aggregateLoadAndRegisterRead)
         when:
-        executionService.getExecutionById(NONEXISTENT_AGGREGATE_ID,
-                unitOfWorkService.createUnitOfWork("getExecutionById"))
+        executionService.getExecutionById(new GetExecutionByIdCommand(
+                unitOfWorkService.createUnitOfWork("getExecutionById"), ServiceMapping.EXECUTION.serviceName, NONEXISTENT_AGGREGATE_ID))
 
         then:
         def ex = thrown(SimulatorException)
@@ -97,16 +108,16 @@ class ExecutionServiceTest extends QuizzesFullSpockTest {
         // Spec: plan.md §4 Execution — UpdateExecution postconditions
         given:
         def courseDto = createCourse(COURSE_NAME_1, COURSE_TYPE_TECNICO)
-        def existing = executionService.createExecution(ACRONYM_1, ACADEMIC_TERM_1, new ExecutionCourse(courseDto),
-                unitOfWorkService.createUnitOfWork("createExecution"))
+        def existing = executionService.createExecution(new CreateExecutionCommand(unitOfWorkService.createUnitOfWork("createExecution"),
+                ServiceMapping.EXECUTION.serviceName, ACRONYM_1, ACADEMIC_TERM_1, new ExecutionCourse(courseDto)))
 
         when:
-        executionService.updateExecution(existing.aggregateId, ACRONYM_2, ACADEMIC_TERM_2,
-                unitOfWorkService.createUnitOfWork("updateExecution"))
+        executionService.updateExecution(new UpdateExecutionCommand(unitOfWorkService.createUnitOfWork("updateExecution"),
+                ServiceMapping.EXECUTION.serviceName, existing.aggregateId, ACRONYM_2, ACADEMIC_TERM_2))
 
         then: 'read back through a second, fresh UnitOfWork'
-        def readBack = executionService.getExecutionById(existing.aggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = executionService.getExecutionById(new GetExecutionByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.EXECUTION.serviceName, existing.aggregateId))
         readBack.acronym == ACRONYM_2
         readBack.academicTerm == ACADEMIC_TERM_2
     }
@@ -115,14 +126,16 @@ class ExecutionServiceTest extends QuizzesFullSpockTest {
         // Spec: plan.md §4 Execution — DeleteExecution postconditions (soft-delete)
         given:
         def courseDto = createCourse(COURSE_NAME_1, COURSE_TYPE_TECNICO)
-        def existing = executionService.createExecution(ACRONYM_1, ACADEMIC_TERM_1, new ExecutionCourse(courseDto),
-                unitOfWorkService.createUnitOfWork("createExecution"))
+        def existing = executionService.createExecution(new CreateExecutionCommand(unitOfWorkService.createUnitOfWork("createExecution"),
+                ServiceMapping.EXECUTION.serviceName, ACRONYM_1, ACADEMIC_TERM_1, new ExecutionCourse(courseDto)))
 
         when:
-        executionService.deleteExecution(existing.aggregateId, unitOfWorkService.createUnitOfWork("deleteExecution"))
+        executionService.deleteExecution(new DeleteExecutionCommand(unitOfWorkService.createUnitOfWork("deleteExecution"),
+                ServiceMapping.EXECUTION.serviceName, existing.aggregateId))
 
         and: 'verify execution is no longer retrievable'
-        executionService.getExecutionById(existing.aggregateId, unitOfWorkService.createUnitOfWork("check"))
+        executionService.getExecutionById(new GetExecutionByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.EXECUTION.serviceName, existing.aggregateId))
 
         then:
         def ex = thrown(SimulatorException)
@@ -133,18 +146,18 @@ class ExecutionServiceTest extends QuizzesFullSpockTest {
         // Spec: plan.md §4 Execution — EnrollStudentInExecution postconditions
         given:
         def courseDto = createCourse(COURSE_NAME_1, COURSE_TYPE_TECNICO)
-        def executionDto = executionService.createExecution(ACRONYM_1, ACADEMIC_TERM_1, new ExecutionCourse(courseDto),
-                unitOfWorkService.createUnitOfWork("createExecution"))
-        def userDto = userService.createUser(new UserDto(null, USER_NAME_1, USER_USERNAME_1, STUDENT_ROLE, false),
-                unitOfWorkService.createUnitOfWork("createUser"))
+        def executionDto = executionService.createExecution(new CreateExecutionCommand(unitOfWorkService.createUnitOfWork("createExecution"),
+                ServiceMapping.EXECUTION.serviceName, ACRONYM_1, ACADEMIC_TERM_1, new ExecutionCourse(courseDto)))
+        def userDto = userService.createUser(new CreateUserCommand(unitOfWorkService.createUnitOfWork("createUser"),
+                ServiceMapping.USER.serviceName, new UserDto(null, USER_NAME_1, USER_USERNAME_1, STUDENT_ROLE, false)))
 
         when:
-        executionService.enrollStudentInExecution(executionDto.aggregateId, userDto,
-                unitOfWorkService.createUnitOfWork("enrollStudentInExecution"))
+        executionService.enrollStudentInExecution(new EnrollStudentInExecutionCommand(unitOfWorkService.createUnitOfWork("enrollStudentInExecution"),
+                ServiceMapping.EXECUTION.serviceName, executionDto.aggregateId, userDto))
 
         then: 'read back through a second, fresh UnitOfWork'
-        def student = executionService.getStudentByExecutionIdAndUserId(executionDto.aggregateId, userDto.aggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def student = executionService.getStudentByExecutionIdAndUserId(new GetStudentByExecutionIdAndUserIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.EXECUTION.serviceName, executionDto.aggregateId, userDto.aggregateId))
         student.userAggregateId == userDto.aggregateId
         student.userName == USER_NAME_1
         student.userUsername == USER_USERNAME_1
@@ -154,13 +167,13 @@ class ExecutionServiceTest extends QuizzesFullSpockTest {
         // Spec: plan.md §4 Execution — rule INACTIVE_USER (P3 DTO-check guard)
         given:
         def courseDto = createCourse(COURSE_NAME_1, COURSE_TYPE_TECNICO)
-        def executionDto = executionService.createExecution(ACRONYM_1, ACADEMIC_TERM_1, new ExecutionCourse(courseDto),
-                unitOfWorkService.createUnitOfWork("createExecution"))
+        def executionDto = executionService.createExecution(new CreateExecutionCommand(unitOfWorkService.createUnitOfWork("createExecution"),
+                ServiceMapping.EXECUTION.serviceName, ACRONYM_1, ACADEMIC_TERM_1, new ExecutionCourse(courseDto)))
         def inactiveUserDto = new UserDto(1, USER_NAME_1, USER_USERNAME_1, STUDENT_ROLE, false)
 
         when:
-        executionService.enrollStudentInExecution(executionDto.aggregateId, inactiveUserDto,
-                unitOfWorkService.createUnitOfWork("enrollStudentInExecution"))
+        executionService.enrollStudentInExecution(new EnrollStudentInExecutionCommand(unitOfWorkService.createUnitOfWork("enrollStudentInExecution"),
+                ServiceMapping.EXECUTION.serviceName, executionDto.aggregateId, inactiveUserDto))
 
         then:
         def ex = thrown(QuizzesFullException)
@@ -171,20 +184,20 @@ class ExecutionServiceTest extends QuizzesFullSpockTest {
         // Spec: plan.md §4 Execution — DisenrollStudent postconditions
         given:
         def courseDto = createCourse(COURSE_NAME_1, COURSE_TYPE_TECNICO)
-        def executionDto = executionService.createExecution(ACRONYM_1, ACADEMIC_TERM_1, new ExecutionCourse(courseDto),
-                unitOfWorkService.createUnitOfWork("createExecution"))
-        def userDto = userService.createUser(new UserDto(null, USER_NAME_1, USER_USERNAME_1, STUDENT_ROLE, false),
-                unitOfWorkService.createUnitOfWork("createUser"))
-        executionService.enrollStudentInExecution(executionDto.aggregateId, userDto,
-                unitOfWorkService.createUnitOfWork("enrollStudentInExecution"))
+        def executionDto = executionService.createExecution(new CreateExecutionCommand(unitOfWorkService.createUnitOfWork("createExecution"),
+                ServiceMapping.EXECUTION.serviceName, ACRONYM_1, ACADEMIC_TERM_1, new ExecutionCourse(courseDto)))
+        def userDto = userService.createUser(new CreateUserCommand(unitOfWorkService.createUnitOfWork("createUser"),
+                ServiceMapping.USER.serviceName, new UserDto(null, USER_NAME_1, USER_USERNAME_1, STUDENT_ROLE, false)))
+        executionService.enrollStudentInExecution(new EnrollStudentInExecutionCommand(unitOfWorkService.createUnitOfWork("enrollStudentInExecution"),
+                ServiceMapping.EXECUTION.serviceName, executionDto.aggregateId, userDto))
 
         when:
-        executionService.disenrollStudent(executionDto.aggregateId, userDto.aggregateId,
-                unitOfWorkService.createUnitOfWork("disenrollStudent"))
+        executionService.disenrollStudent(new DisenrollStudentFromExecutionCommand(unitOfWorkService.createUnitOfWork("disenrollStudent"),
+                ServiceMapping.EXECUTION.serviceName, executionDto.aggregateId, userDto.aggregateId))
 
         and: 'verify student is no longer enrolled'
-        executionService.getStudentByExecutionIdAndUserId(executionDto.aggregateId, userDto.aggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        executionService.getStudentByExecutionIdAndUserId(new GetStudentByExecutionIdAndUserIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.EXECUTION.serviceName, executionDto.aggregateId, userDto.aggregateId))
 
         then:
         def ex = thrown(QuizzesFullException)
@@ -195,20 +208,20 @@ class ExecutionServiceTest extends QuizzesFullSpockTest {
         // Spec: plan.md §4 Execution — UpdateStudentName postconditions (cached name update)
         given:
         def courseDto = createCourse(COURSE_NAME_1, COURSE_TYPE_TECNICO)
-        def executionDto = executionService.createExecution(ACRONYM_1, ACADEMIC_TERM_1, new ExecutionCourse(courseDto),
-                unitOfWorkService.createUnitOfWork("createExecution"))
-        def userDto = userService.createUser(new UserDto(null, USER_NAME_1, USER_USERNAME_1, STUDENT_ROLE, false),
-                unitOfWorkService.createUnitOfWork("createUser"))
-        executionService.enrollStudentInExecution(executionDto.aggregateId, userDto,
-                unitOfWorkService.createUnitOfWork("enrollStudentInExecution"))
+        def executionDto = executionService.createExecution(new CreateExecutionCommand(unitOfWorkService.createUnitOfWork("createExecution"),
+                ServiceMapping.EXECUTION.serviceName, ACRONYM_1, ACADEMIC_TERM_1, new ExecutionCourse(courseDto)))
+        def userDto = userService.createUser(new CreateUserCommand(unitOfWorkService.createUnitOfWork("createUser"),
+                ServiceMapping.USER.serviceName, new UserDto(null, USER_NAME_1, USER_USERNAME_1, STUDENT_ROLE, false)))
+        executionService.enrollStudentInExecution(new EnrollStudentInExecutionCommand(unitOfWorkService.createUnitOfWork("enrollStudentInExecution"),
+                ServiceMapping.EXECUTION.serviceName, executionDto.aggregateId, userDto))
 
         when:
-        executionService.updateStudentNameInExecution(executionDto.aggregateId, userDto.aggregateId, NEW_NAME,
-                unitOfWorkService.createUnitOfWork("updateStudentNameInExecution"))
+        executionService.updateStudentNameInExecution(new UpdateStudentNameInExecutionCommand(unitOfWorkService.createUnitOfWork("updateStudentNameInExecution"),
+                ServiceMapping.EXECUTION.serviceName, executionDto.aggregateId, userDto.aggregateId, NEW_NAME))
 
         then: 'read back through a second, fresh UnitOfWork'
-        def student = executionService.getStudentByExecutionIdAndUserId(executionDto.aggregateId, userDto.aggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def student = executionService.getStudentByExecutionIdAndUserId(new GetStudentByExecutionIdAndUserIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.EXECUTION.serviceName, executionDto.aggregateId, userDto.aggregateId))
         student.userName == NEW_NAME
     }
 
@@ -216,20 +229,20 @@ class ExecutionServiceTest extends QuizzesFullSpockTest {
         // Spec: plan.md §4 Execution — AnonymizeStudent postconditions (cached anonymization)
         given:
         def courseDto = createCourse(COURSE_NAME_1, COURSE_TYPE_TECNICO)
-        def executionDto = executionService.createExecution(ACRONYM_1, ACADEMIC_TERM_1, new ExecutionCourse(courseDto),
-                unitOfWorkService.createUnitOfWork("createExecution"))
-        def userDto = userService.createUser(new UserDto(null, USER_NAME_1, USER_USERNAME_1, STUDENT_ROLE, false),
-                unitOfWorkService.createUnitOfWork("createUser"))
-        executionService.enrollStudentInExecution(executionDto.aggregateId, userDto,
-                unitOfWorkService.createUnitOfWork("enrollStudentInExecution"))
+        def executionDto = executionService.createExecution(new CreateExecutionCommand(unitOfWorkService.createUnitOfWork("createExecution"),
+                ServiceMapping.EXECUTION.serviceName, ACRONYM_1, ACADEMIC_TERM_1, new ExecutionCourse(courseDto)))
+        def userDto = userService.createUser(new CreateUserCommand(unitOfWorkService.createUnitOfWork("createUser"),
+                ServiceMapping.USER.serviceName, new UserDto(null, USER_NAME_1, USER_USERNAME_1, STUDENT_ROLE, false)))
+        executionService.enrollStudentInExecution(new EnrollStudentInExecutionCommand(unitOfWorkService.createUnitOfWork("enrollStudentInExecution"),
+                ServiceMapping.EXECUTION.serviceName, executionDto.aggregateId, userDto))
 
         when:
-        executionService.anonymizeStudentInExecution(executionDto.aggregateId, userDto.aggregateId,
-                unitOfWorkService.createUnitOfWork("anonymizeStudentInExecution"))
+        executionService.anonymizeStudentInExecution(new AnonymizeStudentInExecutionCommand(unitOfWorkService.createUnitOfWork("anonymizeStudentInExecution"),
+                ServiceMapping.EXECUTION.serviceName, executionDto.aggregateId, userDto.aggregateId))
 
         then: 'read back through a second, fresh UnitOfWork'
-        def student = executionService.getStudentByExecutionIdAndUserId(executionDto.aggregateId, userDto.aggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def student = executionService.getStudentByExecutionIdAndUserId(new GetStudentByExecutionIdAndUserIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.EXECUTION.serviceName, executionDto.aggregateId, userDto.aggregateId))
         student.userName == "ANONYMOUS"
         student.userUsername == "ANONYMOUS"
         student.active == false
@@ -239,8 +252,8 @@ class ExecutionServiceTest extends QuizzesFullSpockTest {
         // Spec: plan.md §4 Execution — GetStudentByExecutionIdAndUserId not-found path
         //       (Path A: aggregateLoadAndRegisterRead on executionAggregateId)
         when:
-        executionService.getStudentByExecutionIdAndUserId(NONEXISTENT_AGGREGATE_ID, 1,
-                unitOfWorkService.createUnitOfWork("getStudentByExecutionIdAndUserId"))
+        executionService.getStudentByExecutionIdAndUserId(new GetStudentByExecutionIdAndUserIdCommand(unitOfWorkService.createUnitOfWork("getStudentByExecutionIdAndUserId"),
+                ServiceMapping.EXECUTION.serviceName, NONEXISTENT_AGGREGATE_ID, 1))
 
         then:
         def ex = thrown(SimulatorException)
@@ -252,12 +265,12 @@ class ExecutionServiceTest extends QuizzesFullSpockTest {
         //       (Path B: COURSE_EXECUTION_STUDENT_NOT_FOUND when student is absent from the collection)
         given:
         def courseDto = createCourse(COURSE_NAME_1, COURSE_TYPE_TECNICO)
-        def executionDto = executionService.createExecution(ACRONYM_1, ACADEMIC_TERM_1, new ExecutionCourse(courseDto),
-                unitOfWorkService.createUnitOfWork("createExecution"))
+        def executionDto = executionService.createExecution(new CreateExecutionCommand(unitOfWorkService.createUnitOfWork("createExecution"),
+                ServiceMapping.EXECUTION.serviceName, ACRONYM_1, ACADEMIC_TERM_1, new ExecutionCourse(courseDto)))
 
         when:
-        executionService.getStudentByExecutionIdAndUserId(executionDto.aggregateId, 1,
-                unitOfWorkService.createUnitOfWork("getStudentByExecutionIdAndUserId"))
+        executionService.getStudentByExecutionIdAndUserId(new GetStudentByExecutionIdAndUserIdCommand(unitOfWorkService.createUnitOfWork("getStudentByExecutionIdAndUserId"),
+                ServiceMapping.EXECUTION.serviceName, executionDto.aggregateId, 1))
 
         then:
         def ex = thrown(QuizzesFullException)
@@ -271,7 +284,8 @@ class ExecutionServiceTest extends QuizzesFullSpockTest {
         def executionDto = createExecution(courseDto.aggregateId, ACRONYM_1, ACADEMIC_TERM_1)
 
         when:
-        executionService.deleteExecution(executionDto.aggregateId, unitOfWorkService.createUnitOfWork("deleteExecution"))
+        executionService.deleteExecution(new DeleteExecutionCommand(unitOfWorkService.createUnitOfWork("deleteExecution"),
+                ServiceMapping.EXECUTION.serviceName, executionDto.aggregateId))
 
         then:
         def events = eventService.getAllEvents().findAll { it instanceof DeleteCourseExecutionEvent }
@@ -289,8 +303,8 @@ class ExecutionServiceTest extends QuizzesFullSpockTest {
         executionFunctionalities.enrollStudentInExecution(executionDto.aggregateId, userDto.aggregateId)
 
         when:
-        executionService.disenrollStudent(executionDto.aggregateId, userDto.aggregateId,
-                unitOfWorkService.createUnitOfWork("disenrollStudent"))
+        executionService.disenrollStudent(new DisenrollStudentFromExecutionCommand(unitOfWorkService.createUnitOfWork("disenrollStudent"),
+                ServiceMapping.EXECUTION.serviceName, executionDto.aggregateId, userDto.aggregateId))
 
         then:
         def events = eventService.getAllEvents().findAll { it instanceof DisenrollStudentFromCourseExecutionEvent }
@@ -319,20 +333,20 @@ class ExecutionServiceTest extends QuizzesFullSpockTest {
         // legitimate caller.
         given:
         def courseDto = createCourse(COURSE_NAME_1, COURSE_TYPE_TECNICO)
-        def executionDto = executionService.createExecution(ACRONYM_1, ACADEMIC_TERM_1, new ExecutionCourse(courseDto),
-                unitOfWorkService.createUnitOfWork("createExecution"))
-        def userDto = userService.createUser(new UserDto(null, USER_NAME_1, USER_USERNAME_1, STUDENT_ROLE, false),
-                unitOfWorkService.createUnitOfWork("createUser"))
-        executionService.enrollStudentInExecution(executionDto.aggregateId, userDto,
-                unitOfWorkService.createUnitOfWork("enrollStudentInExecution"))
+        def executionDto = executionService.createExecution(new CreateExecutionCommand(unitOfWorkService.createUnitOfWork("createExecution"),
+                ServiceMapping.EXECUTION.serviceName, ACRONYM_1, ACADEMIC_TERM_1, new ExecutionCourse(courseDto)))
+        def userDto = userService.createUser(new CreateUserCommand(unitOfWorkService.createUnitOfWork("createUser"),
+                ServiceMapping.USER.serviceName, new UserDto(null, USER_NAME_1, USER_USERNAME_1, STUDENT_ROLE, false)))
+        executionService.enrollStudentInExecution(new EnrollStudentInExecutionCommand(unitOfWorkService.createUnitOfWork("enrollStudentInExecution"),
+                ServiceMapping.EXECUTION.serviceName, executionDto.aggregateId, userDto))
 
         when:
         executionService.removeStudentFromExecutionByEvent(executionDto.aggregateId, userDto.aggregateId,
                 unitOfWorkService.createUnitOfWork("removeStudentFromExecutionByEvent"))
 
         and: 'verify student is no longer enrolled'
-        executionService.getStudentByExecutionIdAndUserId(executionDto.aggregateId, userDto.aggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        executionService.getStudentByExecutionIdAndUserId(new GetStudentByExecutionIdAndUserIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.EXECUTION.serviceName, executionDto.aggregateId, userDto.aggregateId))
 
         then:
         def ex = thrown(QuizzesFullException)

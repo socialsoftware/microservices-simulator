@@ -8,6 +8,19 @@ import pt.ulisboa.tecnico.socialsoftware.ms.exception.SimulatorErrorMessage
 import pt.ulisboa.tecnico.socialsoftware.ms.exception.SimulatorException
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.BeanConfigurationSagas
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.QuizzesFullSpockTest
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.ServiceMapping
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.execution.GetExecutionByIdCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.quiz.GetQuizByIdCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.topic.GetTopicByIdCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.tournament.AddParticipantCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.tournament.CancelTournamentCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.tournament.CreateTournamentCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.tournament.DeleteTournamentCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.tournament.GetOpenTournamentsCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.tournament.GetTournamentByIdCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.tournament.SolveQuizCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.tournament.UpdateTournamentCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.user.GetUserByIdCommand
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.exception.QuizzesFullException
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.tournament.aggregate.Tournament
 
@@ -62,10 +75,10 @@ class TournamentServiceTest extends QuizzesFullSpockTest {
     }
 
     private buildCreateTournamentArgs() {
-        def executionDto = executionService.getExecutionById(executionId, unitOfWorkService.createUnitOfWork("check"))
-        def userDto = userService.getUserById(userId, unitOfWorkService.createUnitOfWork("check"))
-        def topicDto = topicService.getTopicById(topicId, unitOfWorkService.createUnitOfWork("check"))
-        def quizDto = quizService.getQuizById(quizId, unitOfWorkService.createUnitOfWork("check"))
+        def executionDto = executionService.getExecutionById(new GetExecutionByIdCommand(unitOfWorkService.createUnitOfWork("check"), ServiceMapping.EXECUTION.serviceName, executionId))
+        def userDto = userService.getUserById(new GetUserByIdCommand(unitOfWorkService.createUnitOfWork("check"), ServiceMapping.USER.serviceName, userId))
+        def topicDto = topicService.getTopicById(new GetTopicByIdCommand(unitOfWorkService.createUnitOfWork("check"), ServiceMapping.TOPIC.serviceName, topicId))
+        def quizDto = quizService.getQuizById(new GetQuizByIdCommand(unitOfWorkService.createUnitOfWork("check"), ServiceMapping.QUIZ.serviceName, quizId))
         return [executionDto, userDto, topicDto, quizDto]
     }
 
@@ -75,16 +88,16 @@ class TournamentServiceTest extends QuizzesFullSpockTest {
         def (executionDto, userDto, topicDto, quizDto) = buildCreateTournamentArgs()
 
         when:
-        def dto = tournamentService.createTournament(
+        def dto = tournamentService.createTournament(new CreateTournamentCommand(
+                unitOfWorkService.createUnitOfWork("createTournament"), ServiceMapping.TOURNAMENT.serviceName,
                 executionDto.aggregateId, executionDto.version, executionDto.courseId,
                 userDto.aggregateId, userDto.name, userDto.username, userDto.version,
                 [topicDto],
                 quizDto.aggregateId, quizDto.version,
-                startTime, endTime, 1,
-                unitOfWorkService.createUnitOfWork("createTournament"))
+                startTime, endTime, 1))
 
         then: 'read back through a second, fresh UnitOfWork'
-        def readBack = tournamentService.getTournamentById(dto.aggregateId, unitOfWorkService.createUnitOfWork("check"))
+        def readBack = tournamentService.getTournamentById(new GetTournamentByIdCommand(unitOfWorkService.createUnitOfWork("check"), ServiceMapping.TOURNAMENT.serviceName, dto.aggregateId))
         readBack.executionAggregateId == executionId
         readBack.creatorAggregateId == userId
         readBack.numberOfQuestions == 1
@@ -98,16 +111,16 @@ class TournamentServiceTest extends QuizzesFullSpockTest {
         def (executionDto, userDto, _, quizDto) = buildCreateTournamentArgs()
         def otherCourse = createCourse("Other Course", COURSE_TYPE_TECNICO)
         def otherTopic = createTopic(otherCourse.aggregateId, "Other Topic")
-        def otherTopicDto = topicService.getTopicById(otherTopic.aggregateId, unitOfWorkService.createUnitOfWork("check"))
+        def otherTopicDto = topicService.getTopicById(new GetTopicByIdCommand(unitOfWorkService.createUnitOfWork("check"), ServiceMapping.TOPIC.serviceName, otherTopic.aggregateId))
 
         when:
-        tournamentService.createTournament(
+        tournamentService.createTournament(new CreateTournamentCommand(
+                unitOfWorkService.createUnitOfWork("createTournament"), ServiceMapping.TOURNAMENT.serviceName,
                 executionDto.aggregateId, executionDto.version, executionDto.courseId,
                 userDto.aggregateId, userDto.name, userDto.username, userDto.version,
                 [otherTopicDto],
                 quizDto.aggregateId, quizDto.version,
-                startTime, endTime, 1,
-                unitOfWorkService.createUnitOfWork("createTournament"))
+                startTime, endTime, 1))
 
         then:
         def ex = thrown(QuizzesFullException)
@@ -117,7 +130,7 @@ class TournamentServiceTest extends QuizzesFullSpockTest {
     def "getTournamentById: not found throws SimulatorException"() {
         // Spec: plan.md §8 Tournament — GetTournamentById not-found path (Path A: aggregateLoadAndRegisterRead)
         when:
-        tournamentService.getTournamentById(NONEXISTENT_AGGREGATE_ID, unitOfWorkService.createUnitOfWork("getTournamentById"))
+        tournamentService.getTournamentById(new GetTournamentByIdCommand(unitOfWorkService.createUnitOfWork("getTournamentById"), ServiceMapping.TOURNAMENT.serviceName, NONEXISTENT_AGGREGATE_ID))
 
         then:
         def ex = thrown(SimulatorException)
@@ -129,16 +142,16 @@ class TournamentServiceTest extends QuizzesFullSpockTest {
         given:
         def tournamentDto = createTournament(executionId, userId, [topicId], 1, startTime, endTime)
         def participant = createUser(USER_NAME_2, "janedoe", STUDENT_ROLE)
-        def participantDto = userService.getUserById(participant.aggregateId, unitOfWorkService.createUnitOfWork("check"))
+        def participantDto = userService.getUserById(new GetUserByIdCommand(unitOfWorkService.createUnitOfWork("check"), ServiceMapping.USER.serviceName, participant.aggregateId))
 
         when:
-        tournamentService.addParticipant(
+        tournamentService.addParticipant(new AddParticipantCommand(
+                unitOfWorkService.createUnitOfWork("addParticipant"), ServiceMapping.TOURNAMENT.serviceName,
                 tournamentDto.aggregateId,
-                participantDto.aggregateId, participantDto.name, participantDto.username, participantDto.version,
-                unitOfWorkService.createUnitOfWork("addParticipant"))
+                participantDto.aggregateId, participantDto.name, participantDto.username, participantDto.version))
 
         then: 'read back through a second, fresh UnitOfWork'
-        def readBack = tournamentService.getTournamentById(tournamentDto.aggregateId, unitOfWorkService.createUnitOfWork("check"))
+        def readBack = tournamentService.getTournamentById(new GetTournamentByIdCommand(unitOfWorkService.createUnitOfWork("check"), ServiceMapping.TOURNAMENT.serviceName, tournamentDto.aggregateId))
         readBack.participantIds.contains(participant.aggregateId)
     }
 
@@ -150,11 +163,11 @@ class TournamentServiceTest extends QuizzesFullSpockTest {
         def newEnd = LocalDateTime.now().plusDays(5)
 
         when:
-        tournamentService.updateTournament(tournamentDto.aggregateId, newStart, newEnd, [],
-                unitOfWorkService.createUnitOfWork("updateTournament"))
+        tournamentService.updateTournament(new UpdateTournamentCommand(unitOfWorkService.createUnitOfWork("updateTournament"),
+                ServiceMapping.TOURNAMENT.serviceName, tournamentDto.aggregateId, newStart, newEnd, []))
 
         then: 'read back through a second, fresh UnitOfWork'
-        def readBack = tournamentService.getTournamentById(tournamentDto.aggregateId, unitOfWorkService.createUnitOfWork("check"))
+        def readBack = tournamentService.getTournamentById(new GetTournamentByIdCommand(unitOfWorkService.createUnitOfWork("check"), ServiceMapping.TOURNAMENT.serviceName, tournamentDto.aggregateId))
         readBack.startTime == newStart
         readBack.endTime == newEnd
     }
@@ -165,10 +178,10 @@ class TournamentServiceTest extends QuizzesFullSpockTest {
         def tournamentDto = createTournament(executionId, userId, [topicId], 1, startTime, endTime)
 
         when:
-        tournamentService.cancelTournament(tournamentDto.aggregateId, unitOfWorkService.createUnitOfWork("cancelTournament"))
+        tournamentService.cancelTournament(new CancelTournamentCommand(unitOfWorkService.createUnitOfWork("cancelTournament"), ServiceMapping.TOURNAMENT.serviceName, tournamentDto.aggregateId))
 
         then: 'read back through a second, fresh UnitOfWork'
-        def readBack = tournamentService.getTournamentById(tournamentDto.aggregateId, unitOfWorkService.createUnitOfWork("check"))
+        def readBack = tournamentService.getTournamentById(new GetTournamentByIdCommand(unitOfWorkService.createUnitOfWork("check"), ServiceMapping.TOURNAMENT.serviceName, tournamentDto.aggregateId))
         readBack.cancelled == true
     }
 
@@ -177,10 +190,10 @@ class TournamentServiceTest extends QuizzesFullSpockTest {
         // distinct from the P1 TOURNAMENT_IS_CANCELED invariant checked elsewhere on commit.
         given:
         def tournamentDto = createTournament(executionId, userId, [topicId], 1, startTime, endTime)
-        tournamentService.cancelTournament(tournamentDto.aggregateId, unitOfWorkService.createUnitOfWork("cancelTournament"))
+        tournamentService.cancelTournament(new CancelTournamentCommand(unitOfWorkService.createUnitOfWork("cancelTournament"), ServiceMapping.TOURNAMENT.serviceName, tournamentDto.aggregateId))
 
         when:
-        tournamentService.cancelTournament(tournamentDto.aggregateId, unitOfWorkService.createUnitOfWork("cancelTournamentAgain"))
+        tournamentService.cancelTournament(new CancelTournamentCommand(unitOfWorkService.createUnitOfWork("cancelTournamentAgain"), ServiceMapping.TOURNAMENT.serviceName, tournamentDto.aggregateId))
 
         then:
         def ex = thrown(QuizzesFullException)
@@ -193,10 +206,10 @@ class TournamentServiceTest extends QuizzesFullSpockTest {
         def tournamentDto = createTournament(executionId, userId, [topicId], 1, startTime, endTime)
 
         when:
-        tournamentService.deleteTournament(tournamentDto.aggregateId, unitOfWorkService.createUnitOfWork("deleteTournament"))
+        tournamentService.deleteTournament(new DeleteTournamentCommand(unitOfWorkService.createUnitOfWork("deleteTournament"), ServiceMapping.TOURNAMENT.serviceName, tournamentDto.aggregateId))
 
         and: 'verify tournament is no longer retrievable'
-        tournamentService.getTournamentById(tournamentDto.aggregateId, unitOfWorkService.createUnitOfWork("check"))
+        tournamentService.getTournamentById(new GetTournamentByIdCommand(unitOfWorkService.createUnitOfWork("check"), ServiceMapping.TOURNAMENT.serviceName, tournamentDto.aggregateId))
 
         then:
         def ex = thrown(SimulatorException)
@@ -208,14 +221,14 @@ class TournamentServiceTest extends QuizzesFullSpockTest {
         given:
         def tournamentDto = createTournament(executionId, userId, [topicId], 1, startTime, endTime)
         def participant = createUser(USER_NAME_2, "janedoe", STUDENT_ROLE)
-        def participantDto = userService.getUserById(participant.aggregateId, unitOfWorkService.createUnitOfWork("check"))
-        tournamentService.addParticipant(
+        def participantDto = userService.getUserById(new GetUserByIdCommand(unitOfWorkService.createUnitOfWork("check"), ServiceMapping.USER.serviceName, participant.aggregateId))
+        tournamentService.addParticipant(new AddParticipantCommand(
+                unitOfWorkService.createUnitOfWork("addParticipant"), ServiceMapping.TOURNAMENT.serviceName,
                 tournamentDto.aggregateId,
-                participantDto.aggregateId, participantDto.name, participantDto.username, participantDto.version,
-                unitOfWorkService.createUnitOfWork("addParticipant"))
+                participantDto.aggregateId, participantDto.name, participantDto.username, participantDto.version))
 
         when:
-        tournamentService.deleteTournament(tournamentDto.aggregateId, unitOfWorkService.createUnitOfWork("deleteTournament"))
+        tournamentService.deleteTournament(new DeleteTournamentCommand(unitOfWorkService.createUnitOfWork("deleteTournament"), ServiceMapping.TOURNAMENT.serviceName, tournamentDto.aggregateId))
 
         then:
         noExceptionThrown()
@@ -227,7 +240,7 @@ class TournamentServiceTest extends QuizzesFullSpockTest {
         def tournamentDto = createTournament(executionId, userId, [topicId], 1, startTime, endTime)
 
         when:
-        def result = tournamentService.getOpenTournaments(executionId, unitOfWorkService.createUnitOfWork("getOpenTournaments"))
+        def result = tournamentService.getOpenTournaments(new GetOpenTournamentsCommand(unitOfWorkService.createUnitOfWork("getOpenTournaments"), ServiceMapping.TOURNAMENT.serviceName, executionId))
 
         then:
         result.find { it.aggregateId == tournamentDto.aggregateId } != null
@@ -241,18 +254,18 @@ class TournamentServiceTest extends QuizzesFullSpockTest {
         given:
         def tournamentDto = createTournament(executionId, userId, [topicId], 1, startTime, endTime)
         def participant = createUser(USER_NAME_2, "janedoe", STUDENT_ROLE)
-        def participantDto = userService.getUserById(participant.aggregateId, unitOfWorkService.createUnitOfWork("check"))
-        tournamentService.addParticipant(
+        def participantDto = userService.getUserById(new GetUserByIdCommand(unitOfWorkService.createUnitOfWork("check"), ServiceMapping.USER.serviceName, participant.aggregateId))
+        tournamentService.addParticipant(new AddParticipantCommand(
+                unitOfWorkService.createUnitOfWork("addParticipant"), ServiceMapping.TOURNAMENT.serviceName,
                 tournamentDto.aggregateId,
-                participantDto.aggregateId, participantDto.name, participantDto.username, participantDto.version,
-                unitOfWorkService.createUnitOfWork("addParticipant"))
+                participantDto.aggregateId, participantDto.name, participantDto.username, participantDto.version))
 
         when:
         tournamentService.removeUserFromTournamentByEvent(tournamentDto.aggregateId, participant.aggregateId,
                 unitOfWorkService.createUnitOfWork("removeUserFromTournamentByEvent"))
 
         then: 'read back through a second, fresh UnitOfWork'
-        def readBack = tournamentService.getTournamentById(tournamentDto.aggregateId, unitOfWorkService.createUnitOfWork("check"))
+        def readBack = tournamentService.getTournamentById(new GetTournamentByIdCommand(unitOfWorkService.createUnitOfWork("check"), ServiceMapping.TOURNAMENT.serviceName, tournamentDto.aggregateId))
         !readBack.participantIds.contains(participant.aggregateId)
     }
 
@@ -266,7 +279,7 @@ class TournamentServiceTest extends QuizzesFullSpockTest {
                 unitOfWorkService.createUnitOfWork("removeUserFromTournamentByEvent"))
 
         and: 'verify tournament is no longer retrievable'
-        tournamentService.getTournamentById(tournamentDto.aggregateId, unitOfWorkService.createUnitOfWork("check"))
+        tournamentService.getTournamentById(new GetTournamentByIdCommand(unitOfWorkService.createUnitOfWork("check"), ServiceMapping.TOURNAMENT.serviceName, tournamentDto.aggregateId))
 
         then:
         def ex = thrown(SimulatorException)
@@ -284,7 +297,7 @@ class TournamentServiceTest extends QuizzesFullSpockTest {
                 unitOfWorkService.createUnitOfWork("updateStudentNameByEvent"))
 
         then: 'read back through a second, fresh UnitOfWork'
-        def readBack = tournamentService.getTournamentById(tournamentDto.aggregateId, unitOfWorkService.createUnitOfWork("check"))
+        def readBack = tournamentService.getTournamentById(new GetTournamentByIdCommand(unitOfWorkService.createUnitOfWork("check"), ServiceMapping.TOURNAMENT.serviceName, tournamentDto.aggregateId))
         readBack.creatorName == USER_NAME_2
     }
 
@@ -299,7 +312,7 @@ class TournamentServiceTest extends QuizzesFullSpockTest {
                 unitOfWorkService.createUnitOfWork("anonymizeStudentByEvent"))
 
         then: 'read back through a second, fresh UnitOfWork'
-        def readBack = tournamentService.getTournamentById(tournamentDto.aggregateId, unitOfWorkService.createUnitOfWork("check"))
+        def readBack = tournamentService.getTournamentById(new GetTournamentByIdCommand(unitOfWorkService.createUnitOfWork("check"), ServiceMapping.TOURNAMENT.serviceName, tournamentDto.aggregateId))
         readBack.creatorName == "ANONYMOUS"
         readBack.creatorUsername == "ANONYMOUS"
     }
@@ -347,7 +360,7 @@ class TournamentServiceTest extends QuizzesFullSpockTest {
                 unitOfWorkService.createUnitOfWork("removeTournamentByExecutionByEvent"))
 
         and: 'verify tournament is no longer retrievable'
-        tournamentService.getTournamentById(tournamentDto.aggregateId, unitOfWorkService.createUnitOfWork("check"))
+        tournamentService.getTournamentById(new GetTournamentByIdCommand(unitOfWorkService.createUnitOfWork("check"), ServiceMapping.TOURNAMENT.serviceName, tournamentDto.aggregateId))
 
         then:
         def ex = thrown(SimulatorException)
@@ -365,7 +378,7 @@ class TournamentServiceTest extends QuizzesFullSpockTest {
                 unitOfWorkService.createUnitOfWork("removeTournamentByQuizByEvent"))
 
         and: 'verify tournament is no longer retrievable'
-        tournamentService.getTournamentById(tournamentDto.aggregateId, unitOfWorkService.createUnitOfWork("check"))
+        tournamentService.getTournamentById(new GetTournamentByIdCommand(unitOfWorkService.createUnitOfWork("check"), ServiceMapping.TOURNAMENT.serviceName, tournamentDto.aggregateId))
 
         then:
         def ex = thrown(SimulatorException)
@@ -407,9 +420,10 @@ class TournamentServiceTest extends QuizzesFullSpockTest {
         def quizAnswerDto = createQuizAnswer(readyTournamentDto.quizAggregateId, userId)
 
         when:
-        tournamentService.setParticipantQuizAnswer(readyTournamentId, userId,
-                quizAnswerDto.aggregateId, quizAnswerDto.version,
-                unitOfWorkService.createUnitOfWork("setParticipantQuizAnswer"))
+        tournamentService.setParticipantQuizAnswer(new SolveQuizCommand(
+                unitOfWorkService.createUnitOfWork("setParticipantQuizAnswer"), ServiceMapping.TOURNAMENT.serviceName,
+                readyTournamentId, userId,
+                quizAnswerDto.aggregateId, quizAnswerDto.version))
 
         then: 'read back through a fresh UnitOfWork (TournamentDto has no cached participant-link field)'
         def uow = unitOfWorkService.createUnitOfWork("check")
@@ -426,12 +440,13 @@ class TournamentServiceTest extends QuizzesFullSpockTest {
         // started, so cancellation must happen while the tournament is still in the future.
         given:
         def tournamentId = createTournament(executionId, userId, [topicId], 1, startTime, endTime).aggregateId
-        tournamentService.cancelTournament(tournamentId, unitOfWorkService.createUnitOfWork("cancelTournament"))
+        tournamentService.cancelTournament(new CancelTournamentCommand(unitOfWorkService.createUnitOfWork("cancelTournament"), ServiceMapping.TOURNAMENT.serviceName, tournamentId))
 
         when:
-        tournamentService.setParticipantQuizAnswer(tournamentId, userId,
-                NONEXISTENT_AGGREGATE_ID, 1L,
-                unitOfWorkService.createUnitOfWork("setParticipantQuizAnswer"))
+        tournamentService.setParticipantQuizAnswer(new SolveQuizCommand(
+                unitOfWorkService.createUnitOfWork("setParticipantQuizAnswer"), ServiceMapping.TOURNAMENT.serviceName,
+                tournamentId, userId,
+                NONEXISTENT_AGGREGATE_ID, 1L))
 
         then:
         def ex = thrown(QuizzesFullException)
@@ -459,9 +474,10 @@ class TournamentServiceTest extends QuizzesFullSpockTest {
         unitOfWorkService.commit(uow)
 
         when:
-        tournamentService.setParticipantQuizAnswer(tournamentId, userId,
-                NONEXISTENT_AGGREGATE_ID, 1L,
-                unitOfWorkService.createUnitOfWork("setParticipantQuizAnswer"))
+        tournamentService.setParticipantQuizAnswer(new SolveQuizCommand(
+                unitOfWorkService.createUnitOfWork("setParticipantQuizAnswer"), ServiceMapping.TOURNAMENT.serviceName,
+                tournamentId, userId,
+                NONEXISTENT_AGGREGATE_ID, 1L))
 
         then:
         def ex = thrown(QuizzesFullException)

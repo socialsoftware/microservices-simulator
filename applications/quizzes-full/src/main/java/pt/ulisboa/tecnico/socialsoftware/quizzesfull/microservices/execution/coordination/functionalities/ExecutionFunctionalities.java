@@ -7,6 +7,9 @@ import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.aggregate.GenericS
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.aggregate.SagaAggregate;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.SagaUnitOfWork;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.SagaUnitOfWorkService;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.ServiceMapping;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.execution.AnonymizeStudentInExecutionCommand;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.execution.UpdateStudentNameInExecutionCommand;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.execution.aggregate.Execution;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.execution.aggregate.ExecutionDto;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.execution.aggregate.ExecutionStudentDto;
@@ -111,7 +114,8 @@ public class ExecutionFunctionalities {
         if (!GenericSagaState.NOT_IN_SAGA.equals(((SagaAggregate) aggregate).getSagaState())) {
             return;
         }
-        executionService.updateStudentNameInExecution(executionId, userId, name, unitOfWork);
+        executionService.updateStudentNameInExecution(new UpdateStudentNameInExecutionCommand(
+                unitOfWork, ServiceMapping.EXECUTION.getServiceName(), executionId, userId, name));
         unitOfWorkService.commit(unitOfWork);
     }
 
@@ -121,7 +125,8 @@ public class ExecutionFunctionalities {
         if (!GenericSagaState.NOT_IN_SAGA.equals(((SagaAggregate) aggregate).getSagaState())) {
             return;
         }
-        executionService.anonymizeStudentInExecution(executionId, userId, unitOfWork);
+        executionService.anonymizeStudentInExecution(new AnonymizeStudentInExecutionCommand(
+                unitOfWork, ServiceMapping.EXECUTION.getServiceName(), executionId, userId));
         unitOfWorkService.commit(unitOfWork);
     }
 

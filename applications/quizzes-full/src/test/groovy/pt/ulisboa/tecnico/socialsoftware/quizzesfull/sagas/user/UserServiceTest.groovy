@@ -10,6 +10,12 @@ import pt.ulisboa.tecnico.socialsoftware.ms.exception.SimulatorException
 import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventService
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.BeanConfigurationSagas
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.QuizzesFullSpockTest
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.ServiceMapping
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.user.AnonymizeUserCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.user.CreateUserCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.user.DeleteUserCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.user.GetUserByIdCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.user.UpdateUserNameCommand
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.AnonymizeStudentEvent
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.DeleteUserEvent
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.UpdateStudentNameEvent
@@ -29,12 +35,12 @@ class UserServiceTest extends QuizzesFullSpockTest {
     def "createUser: persisted and readable through a fresh UnitOfWork"() {
         // Spec: plan.md §2 User — CreateUser postconditions
         when:
-        def dto = userService.createUser(new UserDto(null, USER_NAME_1, USER_USERNAME_1, STUDENT_ROLE, false),
-                unitOfWorkService.createUnitOfWork("createUser"))
+        def dto = userService.createUser(new CreateUserCommand(unitOfWorkService.createUnitOfWork("createUser"),
+                ServiceMapping.USER.serviceName, new UserDto(null, USER_NAME_1, USER_USERNAME_1, STUDENT_ROLE, false)))
 
         then: 'read back through a second, fresh UnitOfWork'
-        def readBack = userService.getUserById(dto.aggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = userService.getUserById(new GetUserByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.USER.serviceName, dto.aggregateId))
         readBack.name == USER_NAME_1
         readBack.username == USER_USERNAME_1
         readBack.role == STUDENT_ROLE
@@ -44,8 +50,8 @@ class UserServiceTest extends QuizzesFullSpockTest {
     def "getUserById: not found throws SimulatorException"() {
         // Spec: plan.md §2 User — GetUserById not-found path (Path A: aggregateLoadAndRegisterRead)
         when:
-        userService.getUserById(NONEXISTENT_AGGREGATE_ID,
-                unitOfWorkService.createUnitOfWork("getUserById"))
+        userService.getUserById(new GetUserByIdCommand(unitOfWorkService.createUnitOfWork("getUserById"),
+                ServiceMapping.USER.serviceName, NONEXISTENT_AGGREGATE_ID))
 
         then:
         def ex = thrown(SimulatorException)
@@ -58,12 +64,12 @@ class UserServiceTest extends QuizzesFullSpockTest {
         def existing = createUser(USER_NAME_1, USER_USERNAME_1, STUDENT_ROLE)
 
         when:
-        userService.updateUserName(existing.aggregateId, USER_NAME_2,
-                unitOfWorkService.createUnitOfWork("updateUserName"))
+        userService.updateUserName(new UpdateUserNameCommand(unitOfWorkService.createUnitOfWork("updateUserName"),
+                ServiceMapping.USER.serviceName, existing.aggregateId, USER_NAME_2))
 
         then: 'read back through a second, fresh UnitOfWork'
-        def readBack = userService.getUserById(existing.aggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = userService.getUserById(new GetUserByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.USER.serviceName, existing.aggregateId))
         readBack.name == USER_NAME_2
     }
 
@@ -73,12 +79,12 @@ class UserServiceTest extends QuizzesFullSpockTest {
         def existing = createUser(USER_NAME_1, USER_USERNAME_1, STUDENT_ROLE)
 
         when:
-        userService.anonymizeUser(existing.aggregateId,
-                unitOfWorkService.createUnitOfWork("anonymizeUser"))
+        userService.anonymizeUser(new AnonymizeUserCommand(unitOfWorkService.createUnitOfWork("anonymizeUser"),
+                ServiceMapping.USER.serviceName, existing.aggregateId))
 
         then: 'read back through a second, fresh UnitOfWork'
-        def readBack = userService.getUserById(existing.aggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = userService.getUserById(new GetUserByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.USER.serviceName, existing.aggregateId))
         readBack.name == "ANONYMOUS"
         readBack.username == "ANONYMOUS"
     }
@@ -89,12 +95,12 @@ class UserServiceTest extends QuizzesFullSpockTest {
         def existing = createUser(USER_NAME_1, USER_USERNAME_1, STUDENT_ROLE)
 
         when:
-        userService.deleteUser(existing.aggregateId,
-                unitOfWorkService.createUnitOfWork("deleteUser"))
+        userService.deleteUser(new DeleteUserCommand(unitOfWorkService.createUnitOfWork("deleteUser"),
+                ServiceMapping.USER.serviceName, existing.aggregateId))
 
         and: 'verify user is no longer retrievable'
-        userService.getUserById(existing.aggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        userService.getUserById(new GetUserByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.USER.serviceName, existing.aggregateId))
 
         then:
         def ex = thrown(SimulatorException)
@@ -107,7 +113,8 @@ class UserServiceTest extends QuizzesFullSpockTest {
         def user = createUser(USER_NAME_1, USER_USERNAME_1, STUDENT_ROLE)
 
         when:
-        userService.deleteUser(user.aggregateId, unitOfWorkService.createUnitOfWork("deleteUser"))
+        userService.deleteUser(new DeleteUserCommand(unitOfWorkService.createUnitOfWork("deleteUser"),
+                ServiceMapping.USER.serviceName, user.aggregateId))
 
         then:
         def events = eventService.getAllEvents().findAll { it instanceof DeleteUserEvent }
@@ -122,8 +129,8 @@ class UserServiceTest extends QuizzesFullSpockTest {
         def user = createUser(USER_NAME_1, USER_USERNAME_1, STUDENT_ROLE)
 
         when:
-        userService.updateUserName(user.aggregateId, USER_NAME_2,
-                unitOfWorkService.createUnitOfWork("updateUserName"))
+        userService.updateUserName(new UpdateUserNameCommand(unitOfWorkService.createUnitOfWork("updateUserName"),
+                ServiceMapping.USER.serviceName, user.aggregateId, USER_NAME_2))
 
         then:
         def events = eventService.getAllEvents().findAll { it instanceof UpdateStudentNameEvent }
@@ -140,7 +147,8 @@ class UserServiceTest extends QuizzesFullSpockTest {
         def user = createUser(USER_NAME_1, USER_USERNAME_1, STUDENT_ROLE)
 
         when:
-        userService.anonymizeUser(user.aggregateId, unitOfWorkService.createUnitOfWork("anonymizeUser"))
+        userService.anonymizeUser(new AnonymizeUserCommand(unitOfWorkService.createUnitOfWork("anonymizeUser"),
+                ServiceMapping.USER.serviceName, user.aggregateId))
 
         then:
         def events = eventService.getAllEvents().findAll { it instanceof AnonymizeStudentEvent }
@@ -158,8 +166,8 @@ class UserServiceTest extends QuizzesFullSpockTest {
         def countBefore = eventService.getAllEvents().size()
 
         when:
-        userService.createUser(new UserDto(null, USER_NAME_1, USER_USERNAME_1, STUDENT_ROLE, false),
-                unitOfWorkService.createUnitOfWork("createUser"))
+        userService.createUser(new CreateUserCommand(unitOfWorkService.createUnitOfWork("createUser"),
+                ServiceMapping.USER.serviceName, new UserDto(null, USER_NAME_1, USER_USERNAME_1, STUDENT_ROLE, false)))
 
         then:
         eventService.getAllEvents().size() == countBefore
