@@ -5,8 +5,15 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ulisboa.tecnico.socialsoftware.ms.aggregate.AggregateIdGeneratorService;
+import pt.ulisboa.tecnico.socialsoftware.ms.messaging.api.CommandHandler;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.unitOfWork.UnitOfWork;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.unitOfWork.UnitOfWorkService;
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.priceconfig.CreatePriceConfigCommand;
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.priceconfig.DeletePriceConfigCommand;
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.priceconfig.GetPriceConfigByIdCommand;
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.priceconfig.GetPriceConfigByRouteAndTrainTypeCommand;
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.priceconfig.GetPriceConfigsCommand;
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.priceconfig.UpdatePriceConfigCommand;
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.exception.TrainticketException;
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.priceconfig.aggregate.PriceConfig;
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.priceconfig.aggregate.PriceConfigCustomRepository;
@@ -40,14 +47,18 @@ public class PriceConfigService {
         this.priceConfigCustomRepository = priceConfigCustomRepository;
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public PriceConfigDto getPriceConfigById(Integer priceConfigAggregateId, UnitOfWork unitOfWork) {
+    public PriceConfigDto getPriceConfigById(GetPriceConfigByIdCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
         return priceConfigFactory.createPriceConfigDto(
-                (PriceConfig) unitOfWorkService.aggregateLoadAndRegisterRead(priceConfigAggregateId, unitOfWork));
+                (PriceConfig) unitOfWorkService.aggregateLoadAndRegisterRead(command.getPriceConfigAggregateId(), unitOfWork));
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public List<PriceConfigDto> getPriceConfigs(UnitOfWork unitOfWork) {
+    public List<PriceConfigDto> getPriceConfigs(GetPriceConfigsCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
         List<PriceConfigDto> priceConfigDtos = new ArrayList<>();
         for (PriceConfig priceConfig : priceConfigCustomRepository.findAllLatestActive()) {
             priceConfigDtos.add(priceConfigFactory.createPriceConfigDto(
@@ -57,12 +68,12 @@ public class PriceConfigService {
         return priceConfigDtos;
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public PriceConfigDto getPriceConfigByRouteAndTrainType(Integer routeAggregateId,
-                                                            Integer trainTypeAggregateId,
-                                                            UnitOfWork unitOfWork) {
+    public PriceConfigDto getPriceConfigByRouteAndTrainType(GetPriceConfigByRouteAndTrainTypeCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
         Integer aggregateId = priceConfigCustomRepository
-                .findLatestActiveByRouteAndTrainType(routeAggregateId, trainTypeAggregateId)
+                .findLatestActiveByRouteAndTrainType(command.getRouteAggregateId(), command.getTrainTypeAggregateId())
                 .map(PriceConfig::getAggregateId)
                 .orElseThrow(() -> new TrainticketException(PRICE_CONFIG_NOT_FOUND));
 
@@ -70,8 +81,11 @@ public class PriceConfigService {
                 (PriceConfig) unitOfWorkService.aggregateLoadAndRegisterRead(aggregateId, unitOfWork));
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public PriceConfigDto createPriceConfig(PriceConfigDto priceConfigDto, UnitOfWork unitOfWork) {
+    public PriceConfigDto createPriceConfig(CreatePriceConfigCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        PriceConfigDto priceConfigDto = command.getPriceConfigDto();
         checkRouteAndTrainTypePairIsUnique(priceConfigDto.getRouteAggregateId(),
                 priceConfigDto.getTrainTypeAggregateId());
 
@@ -82,11 +96,13 @@ public class PriceConfigService {
         return priceConfigFactory.createPriceConfigDto(priceConfig);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void updatePriceConfig(Integer priceConfigAggregateId, PriceConfigDto priceConfigDto,
-                                  UnitOfWork unitOfWork) {
+    public void updatePriceConfig(UpdatePriceConfigCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        PriceConfigDto priceConfigDto = command.getPriceConfigDto();
         PriceConfig oldPriceConfig = (PriceConfig) unitOfWorkService.aggregateLoadAndRegisterRead(
-                priceConfigAggregateId, unitOfWork);
+                command.getPriceConfigAggregateId(), unitOfWork);
         PriceConfig newPriceConfig = priceConfigFactory.createPriceConfigCopy(oldPriceConfig);
         newPriceConfig.setBasicPriceRate(priceConfigDto.getBasicPriceRate());
         newPriceConfig.setFirstClassPriceRate(priceConfigDto.getFirstClassPriceRate());
@@ -94,10 +110,12 @@ public class PriceConfigService {
         unitOfWorkService.registerChanged(newPriceConfig, unitOfWork);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void deletePriceConfig(Integer priceConfigAggregateId, UnitOfWork unitOfWork) {
+    public void deletePriceConfig(DeletePriceConfigCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
         PriceConfig oldPriceConfig = (PriceConfig) unitOfWorkService.aggregateLoadAndRegisterRead(
-                priceConfigAggregateId, unitOfWork);
+                command.getPriceConfigAggregateId(), unitOfWork);
         PriceConfig newPriceConfig = priceConfigFactory.createPriceConfigCopy(oldPriceConfig);
         newPriceConfig.remove();
 

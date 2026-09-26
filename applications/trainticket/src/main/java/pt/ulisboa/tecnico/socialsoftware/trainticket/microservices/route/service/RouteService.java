@@ -5,8 +5,15 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ulisboa.tecnico.socialsoftware.ms.aggregate.AggregateIdGeneratorService;
+import pt.ulisboa.tecnico.socialsoftware.ms.messaging.api.CommandHandler;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.unitOfWork.UnitOfWork;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.unitOfWork.UnitOfWorkService;
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.route.CreateRouteCommand;
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.route.DeleteRouteCommand;
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.route.GetRouteByIdCommand;
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.route.GetRoutesByStationCommand;
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.route.GetRoutesCommand;
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.route.UpdateRouteCommand;
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.route.aggregate.Route;
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.route.aggregate.RouteCustomRepository;
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.route.aggregate.RouteDto;
@@ -39,34 +46,45 @@ public class RouteService {
         this.routeCustomRepository = routeCustomRepository;
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public RouteDto getRouteById(Integer routeAggregateId, UnitOfWork unitOfWork) {
+    public RouteDto getRouteById(GetRouteByIdCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
         return routeFactory.createRouteDto(
-                (Route) unitOfWorkService.aggregateLoadAndRegisterRead(routeAggregateId, unitOfWork));
+                (Route) unitOfWorkService.aggregateLoadAndRegisterRead(command.getRouteAggregateId(), unitOfWork));
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public List<RouteDto> getRoutes(UnitOfWork unitOfWork) {
+    public List<RouteDto> getRoutes(GetRoutesCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
         return toDtos(routeCustomRepository.findAllLatestActive(), unitOfWork);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public List<RouteDto> getRoutesByStation(Integer stationAggregateId, UnitOfWork unitOfWork) {
-        return toDtos(routeCustomRepository.findAllLatestActiveByStation(stationAggregateId), unitOfWork);
+    public List<RouteDto> getRoutesByStation(GetRoutesByStationCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        return toDtos(routeCustomRepository.findAllLatestActiveByStation(command.getStationAggregateId()), unitOfWork);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public RouteDto createRoute(RouteDto routeDto, UnitOfWork unitOfWork) {
+    public RouteDto createRoute(CreateRouteCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
         Integer aggregateId = aggregateIdGeneratorService.getNewAggregateId();
-        Route route = routeFactory.createRoute(aggregateId, routeDto);
+        Route route = routeFactory.createRoute(aggregateId, command.getRouteDto());
 
         unitOfWorkService.registerChanged(route, unitOfWork);
         return routeFactory.createRouteDto(route);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void updateRoute(Integer routeAggregateId, RouteDto routeDto, UnitOfWork unitOfWork) {
-        Route oldRoute = (Route) unitOfWorkService.aggregateLoadAndRegisterRead(routeAggregateId, unitOfWork);
+    public void updateRoute(UpdateRouteCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        RouteDto routeDto = command.getRouteDto();
+        Route oldRoute = (Route) unitOfWorkService.aggregateLoadAndRegisterRead(command.getRouteAggregateId(), unitOfWork);
         Route newRoute = routeFactory.createRouteCopy(oldRoute);
         newRoute.setStartStationName(routeDto.getStartStationName());
         newRoute.setEndStationName(routeDto.getEndStationName());
@@ -75,9 +93,11 @@ public class RouteService {
         unitOfWorkService.registerChanged(newRoute, unitOfWork);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void deleteRoute(Integer routeAggregateId, UnitOfWork unitOfWork) {
-        Route oldRoute = (Route) unitOfWorkService.aggregateLoadAndRegisterRead(routeAggregateId, unitOfWork);
+    public void deleteRoute(DeleteRouteCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        Route oldRoute = (Route) unitOfWorkService.aggregateLoadAndRegisterRead(command.getRouteAggregateId(), unitOfWork);
         Route newRoute = routeFactory.createRouteCopy(oldRoute);
         newRoute.remove();
 

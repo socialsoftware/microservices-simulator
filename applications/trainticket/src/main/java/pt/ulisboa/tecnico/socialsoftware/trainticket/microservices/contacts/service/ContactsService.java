@@ -5,8 +5,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ulisboa.tecnico.socialsoftware.ms.aggregate.AggregateIdGeneratorService;
+import pt.ulisboa.tecnico.socialsoftware.ms.messaging.api.CommandHandler;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.unitOfWork.UnitOfWork;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.unitOfWork.UnitOfWorkService;
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.contacts.CreateContactsCommand;
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.contacts.DeleteContactsCommand;
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.contacts.GetContactsByAccountCommand;
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.contacts.GetContactsByIdCommand;
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.contacts.UpdateContactsCommand;
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.contacts.aggregate.Contacts;
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.contacts.aggregate.ContactsCustomRepository;
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.contacts.aggregate.ContactsDto;
@@ -36,16 +42,20 @@ public class ContactsService {
         this.contactsCustomRepository = contactsCustomRepository;
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public ContactsDto getContactsById(Integer contactsAggregateId, UnitOfWork unitOfWork) {
+    public ContactsDto getContactsById(GetContactsByIdCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
         return contactsFactory.createContactsDto(
-                (Contacts) unitOfWorkService.aggregateLoadAndRegisterRead(contactsAggregateId, unitOfWork));
+                (Contacts) unitOfWorkService.aggregateLoadAndRegisterRead(command.getContactsAggregateId(), unitOfWork));
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public List<ContactsDto> getContactsByAccount(Integer userAggregateId, UnitOfWork unitOfWork) {
+    public List<ContactsDto> getContactsByAccount(GetContactsByAccountCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
         List<ContactsDto> contactsDtos = new ArrayList<>();
-        for (Contacts contacts : contactsCustomRepository.findAllLatestActiveByAccount(userAggregateId)) {
+        for (Contacts contacts : contactsCustomRepository.findAllLatestActiveByAccount(command.getUserAggregateId())) {
             contactsDtos.add(contactsFactory.createContactsDto(
                     (Contacts) unitOfWorkService.aggregateLoadAndRegisterRead(
                             contacts.getAggregateId(), unitOfWork)));
@@ -53,19 +63,24 @@ public class ContactsService {
         return contactsDtos;
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public ContactsDto createContacts(ContactsDto contactsDto, UnitOfWork unitOfWork) {
+    public ContactsDto createContacts(CreateContactsCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
         Integer aggregateId = aggregateIdGeneratorService.getNewAggregateId();
-        Contacts contacts = contactsFactory.createContacts(aggregateId, contactsDto);
+        Contacts contacts = contactsFactory.createContacts(aggregateId, command.getContactsDto());
 
         unitOfWorkService.registerChanged(contacts, unitOfWork);
         return contactsFactory.createContactsDto(contacts);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void updateContacts(Integer contactsAggregateId, ContactsDto contactsDto, UnitOfWork unitOfWork) {
+    public void updateContacts(UpdateContactsCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        ContactsDto contactsDto = command.getContactsDto();
         Contacts oldContacts = (Contacts) unitOfWorkService.aggregateLoadAndRegisterRead(
-                contactsAggregateId, unitOfWork);
+                command.getContactsAggregateId(), unitOfWork);
         Contacts newContacts = contactsFactory.createContactsCopy(oldContacts);
         newContacts.setName(contactsDto.getName());
         newContacts.setDocumentType(contactsDto.getDocumentType());
@@ -75,10 +90,12 @@ public class ContactsService {
         unitOfWorkService.registerChanged(newContacts, unitOfWork);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void deleteContacts(Integer contactsAggregateId, UnitOfWork unitOfWork) {
+    public void deleteContacts(DeleteContactsCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
         Contacts oldContacts = (Contacts) unitOfWorkService.aggregateLoadAndRegisterRead(
-                contactsAggregateId, unitOfWork);
+                command.getContactsAggregateId(), unitOfWork);
         Contacts newContacts = contactsFactory.createContactsCopy(oldContacts);
         newContacts.remove();
 

@@ -3,6 +3,7 @@ package pt.ulisboa.tecnico.socialsoftware.trainticket
 import com.fasterxml.jackson.databind.ObjectMapper
 import io.github.resilience4j.retry.RetryRegistry
 import org.mockito.Mockito
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.cloud.stream.function.StreamBridge
 import org.springframework.context.ApplicationContext
@@ -11,6 +12,10 @@ import org.springframework.context.annotation.PropertySource
 import pt.ulisboa.tecnico.socialsoftware.ms.aggregate.AggregateIdGeneratorService
 import pt.ulisboa.tecnico.socialsoftware.ms.aggregate.EventApplicationService
 import pt.ulisboa.tecnico.socialsoftware.ms.impairment.ImpairmentService
+import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandDispatcher
+import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandHandlerDecorator
+import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandHandlerRegistry
+import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandProcessor
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.MessagingObjectMapperProvider
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.local.LocalCommandGateway
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.local.LocalCommandService
@@ -22,7 +27,6 @@ import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.messaging.SagaComm
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.SagaUnitOfWorkService
 import pt.ulisboa.tecnico.socialsoftware.ms.versioning.CentralizedVersionService
 import pt.ulisboa.tecnico.socialsoftware.ms.versioning.IVersionService
-import pt.ulisboa.tecnico.socialsoftware.ms.versioning.VersionCommandHandler
 import pt.ulisboa.tecnico.socialsoftware.ms.versioning.VersionServiceClient
 
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.station.aggregate.StationCustomRepository
@@ -30,42 +34,36 @@ import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.station.aggre
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.station.aggregate.sagas.factories.SagasStationFactory
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.station.aggregate.sagas.repositories.StationCustomRepositorySagas
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.station.coordination.functionalities.StationFunctionalities
-import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.station.messaging.StationCommandHandler
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.station.service.StationService
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.traintype.aggregate.TrainTypeCustomRepository
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.traintype.aggregate.TrainTypeRepository
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.traintype.aggregate.sagas.factories.SagasTrainTypeFactory
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.traintype.aggregate.sagas.repositories.TrainTypeCustomRepositorySagas
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.traintype.coordination.functionalities.TrainTypeFunctionalities
-import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.traintype.messaging.TrainTypeCommandHandler
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.traintype.service.TrainTypeService
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.user.aggregate.UserCustomRepository
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.user.aggregate.UserRepository
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.user.aggregate.sagas.factories.SagasUserFactory
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.user.aggregate.sagas.repositories.UserCustomRepositorySagas
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.user.coordination.functionalities.UserFunctionalities
-import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.user.messaging.UserCommandHandler
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.user.service.UserService
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.route.aggregate.RouteCustomRepository
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.route.aggregate.RouteRepository
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.route.aggregate.sagas.factories.SagasRouteFactory
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.route.aggregate.sagas.repositories.RouteCustomRepositorySagas
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.route.coordination.functionalities.RouteFunctionalities
-import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.route.messaging.RouteCommandHandler
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.route.service.RouteService
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.contacts.aggregate.ContactsCustomRepository
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.contacts.aggregate.ContactsRepository
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.contacts.aggregate.sagas.factories.SagasContactsFactory
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.contacts.aggregate.sagas.repositories.ContactsCustomRepositorySagas
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.contacts.coordination.functionalities.ContactsFunctionalities
-import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.contacts.messaging.ContactsCommandHandler
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.contacts.service.ContactsService
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.trip.aggregate.sagas.factories.SagasTripFactory
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.trip.aggregate.sagas.repositories.TripCustomRepositorySagas
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.trip.aggregate.TripCustomRepository
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.trip.aggregate.TripRepository
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.trip.coordination.functionalities.TripFunctionalities
-import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.trip.messaging.TripCommandHandler
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.trip.service.TripService
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.priceconfig.aggregate.sagas.factories.SagasPriceConfigFactory
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.priceconfig.aggregate.sagas.repositories.PriceConfigCustomRepositorySagas
@@ -74,15 +72,13 @@ import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.order.aggrega
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.order.aggregate.OrderCustomRepository
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.order.aggregate.OrderRepository
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.order.coordination.functionalities.OrderFunctionalities
-import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.order.messaging.OrderCommandHandler
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.order.service.OrderService
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.priceconfig.aggregate.PriceConfigCustomRepository
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.priceconfig.aggregate.PriceConfigRepository
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.priceconfig.coordination.functionalities.PriceConfigFunctionalities
-import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.priceconfig.messaging.PriceConfigCommandHandler
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.priceconfig.service.PriceConfigService
 
-// Domain imports (factories, custom repositories, services, functionalities, command handlers,
+// Domain imports (factories, custom repositories, services, functionalities,
 // event processing/handling) are added here as aggregates are implemented in Phase 2.
 
 @TestConfiguration
@@ -134,8 +130,8 @@ class BeanConfigurationSagas {
     }
 
     @Bean
-    LocalCommandService localCommandService(ApplicationContext applicationContext, MessagingObjectMapperProvider mapperProvider) {
-        return new LocalCommandService(applicationContext, mapperProvider)
+    LocalCommandService localCommandService(CommandProcessor commandProcessor, MessagingObjectMapperProvider mapperProvider) {
+        return new LocalCommandService(commandProcessor, mapperProvider)
     }
 
     @Bean
@@ -177,8 +173,19 @@ class BeanConfigurationSagas {
     }
 
     @Bean
-    VersionCommandHandler versionCommandHandler() {
-        return new VersionCommandHandler()
+    CommandHandlerRegistry commandHandlerRegistry(ApplicationContext applicationContext) {
+        return new CommandHandlerRegistry(applicationContext)
+    }
+
+    @Bean
+    CommandDispatcher commandDispatcher(CommandHandlerRegistry commandHandlerRegistry) {
+        return new CommandDispatcher(commandHandlerRegistry)
+    }
+
+    @Bean
+    CommandProcessor commandProcessor(CommandDispatcher commandDispatcher,
+                                      ObjectProvider<CommandHandlerDecorator> decoratorProvider) {
+        return new CommandProcessor(commandDispatcher, decoratorProvider)
     }
 
     // Domain beans are added below as aggregates are implemented in Phase 2.
@@ -198,11 +205,6 @@ class BeanConfigurationSagas {
                                   StationRepository stationRepository,
                                   StationCustomRepository stationCustomRepository) {
         return new StationService(unitOfWorkService, stationRepository, stationCustomRepository)
-    }
-
-    @Bean
-    StationCommandHandler stationCommandHandler() {
-        return new StationCommandHandler()
     }
 
     @Bean
@@ -228,11 +230,6 @@ class BeanConfigurationSagas {
     }
 
     @Bean
-    TrainTypeCommandHandler trainTypeCommandHandler() {
-        return new TrainTypeCommandHandler()
-    }
-
-    @Bean
     TrainTypeFunctionalities trainTypeFunctionalities() {
         return new TrainTypeFunctionalities()
     }
@@ -252,11 +249,6 @@ class BeanConfigurationSagas {
                             UserRepository userRepository,
                             UserCustomRepository userCustomRepository) {
         return new UserService(unitOfWorkService, userRepository, userCustomRepository)
-    }
-
-    @Bean
-    UserCommandHandler userCommandHandler() {
-        return new UserCommandHandler()
     }
 
     @Bean
@@ -282,11 +274,6 @@ class BeanConfigurationSagas {
     }
 
     @Bean
-    RouteCommandHandler routeCommandHandler() {
-        return new RouteCommandHandler()
-    }
-
-    @Bean
     RouteFunctionalities routeFunctionalities() {
         return new RouteFunctionalities()
     }
@@ -306,11 +293,6 @@ class BeanConfigurationSagas {
                                     ContactsRepository contactsRepository,
                                     ContactsCustomRepository contactsCustomRepository) {
         return new ContactsService(unitOfWorkService, contactsRepository, contactsCustomRepository)
-    }
-
-    @Bean
-    ContactsCommandHandler contactsCommandHandler() {
-        return new ContactsCommandHandler()
     }
 
     @Bean
@@ -336,11 +318,6 @@ class BeanConfigurationSagas {
     }
 
     @Bean
-    TripCommandHandler tripCommandHandler() {
-        return new TripCommandHandler()
-    }
-
-    @Bean
     TripFunctionalities tripFunctionalities() {
         return new TripFunctionalities()
     }
@@ -363,11 +340,6 @@ class BeanConfigurationSagas {
     }
 
     @Bean
-    PriceConfigCommandHandler priceConfigCommandHandler() {
-        return new PriceConfigCommandHandler()
-    }
-
-    @Bean
     PriceConfigFunctionalities priceConfigFunctionalities() {
         return new PriceConfigFunctionalities()
     }
@@ -387,11 +359,6 @@ class BeanConfigurationSagas {
                               OrderRepository orderRepository,
                               OrderCustomRepository orderCustomRepository) {
         return new OrderService(unitOfWorkService, orderRepository, orderCustomRepository)
-    }
-
-    @Bean
-    OrderCommandHandler orderCommandHandler() {
-        return new OrderCommandHandler()
     }
 
     @Bean

@@ -6,7 +6,13 @@ import org.springframework.context.annotation.Import
 import org.springframework.transaction.annotation.Transactional
 import pt.ulisboa.tecnico.socialsoftware.ms.exception.SimulatorException
 import pt.ulisboa.tecnico.socialsoftware.trainticket.BeanConfigurationSagas
+import pt.ulisboa.tecnico.socialsoftware.trainticket.ServiceMapping
 import pt.ulisboa.tecnico.socialsoftware.trainticket.TrainticketSpockTest
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.traintype.CreateTrainTypeCommand
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.traintype.DeleteTrainTypeCommand
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.traintype.GetTrainTypeByIdCommand
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.traintype.GetTrainTypesCommand
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.traintype.UpdateTrainTypeCommand
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.traintype.aggregate.TrainTypeDto
 
 @DataJpaTest
@@ -21,8 +27,9 @@ class TrainTypeServiceTest extends TrainticketSpockTest {
                 TRAIN_TYPE_FIRST_CLASS_SEATS, TRAIN_TYPE_AVERAGE_SPEED)
 
         when:
-        def result = trainTypeService.getTrainTypeById(trainTypeAggregateId,
-                unitOfWorkService.createUnitOfWork("getTrainTypeById"))
+        def result = trainTypeService.getTrainTypeById(new GetTrainTypeByIdCommand(
+                unitOfWorkService.createUnitOfWork("getTrainTypeById"), ServiceMapping.TRAIN_TYPE.serviceName,
+                trainTypeAggregateId))
 
         then:
         result.aggregateId == trainTypeAggregateId
@@ -36,8 +43,9 @@ class TrainTypeServiceTest extends TrainticketSpockTest {
     def "getTrainTypeById: unknown aggregate id"() {
         // Spec: plan.md §2 TrainType - GetTrainTypeById; Path A (aggregateLoadAndRegisterRead)
         when:
-        trainTypeService.getTrainTypeById(NONEXISTENT_AGGREGATE_ID,
-                unitOfWorkService.createUnitOfWork("getTrainTypeById"))
+        trainTypeService.getTrainTypeById(new GetTrainTypeByIdCommand(
+                unitOfWorkService.createUnitOfWork("getTrainTypeById"), ServiceMapping.TRAIN_TYPE.serviceName,
+                NONEXISTENT_AGGREGATE_ID))
 
         then:
         thrown(SimulatorException)
@@ -52,7 +60,8 @@ class TrainTypeServiceTest extends TrainticketSpockTest {
                 TRAIN_TYPE_SEATS_ZERO, TRAIN_TYPE_AVERAGE_SPEED_ONE)
 
         when:
-        def result = trainTypeService.getTrainTypes(unitOfWorkService.createUnitOfWork("getTrainTypes"))
+        def result = trainTypeService.getTrainTypes(new GetTrainTypesCommand(
+                unitOfWorkService.createUnitOfWork("getTrainTypes"), ServiceMapping.TRAIN_TYPE.serviceName))
 
         then:
         result.size() == 2
@@ -71,7 +80,8 @@ class TrainTypeServiceTest extends TrainticketSpockTest {
     def "getTrainTypes: returns an empty list when no train type exists"() {
         // Spec: plan.md §2 TrainType - GetTrainTypes
         when:
-        def result = trainTypeService.getTrainTypes(unitOfWorkService.createUnitOfWork("getTrainTypes"))
+        def result = trainTypeService.getTrainTypes(new GetTrainTypesCommand(
+                unitOfWorkService.createUnitOfWork("getTrainTypes"), ServiceMapping.TRAIN_TYPE.serviceName))
 
         then:
         result.isEmpty()
@@ -80,14 +90,15 @@ class TrainTypeServiceTest extends TrainticketSpockTest {
     def "createTrainType: persisted and readable through a fresh UnitOfWork"() {
         // Spec: plan.md §2 TrainType - CreateTrainType
         when:
-        def created = trainTypeService.createTrainType(
+        def created = trainTypeService.createTrainType(new CreateTrainTypeCommand(
+                unitOfWorkService.createUnitOfWork("createTrainType"), ServiceMapping.TRAIN_TYPE.serviceName,
                 new TrainTypeDto(TRAIN_TYPE_NAME, TRAIN_TYPE_ECONOMY_CLASS_SEATS,
-                        TRAIN_TYPE_FIRST_CLASS_SEATS, TRAIN_TYPE_AVERAGE_SPEED),
-                unitOfWorkService.createUnitOfWork("createTrainType"))
+                        TRAIN_TYPE_FIRST_CLASS_SEATS, TRAIN_TYPE_AVERAGE_SPEED)))
 
         then: 'read back through a second, fresh UnitOfWork'
-        def readBack = trainTypeService.getTrainTypeById(created.aggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = trainTypeService.getTrainTypeById(new GetTrainTypeByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.TRAIN_TYPE.serviceName,
+                created.aggregateId))
         readBack.aggregateId == created.aggregateId
         readBack.name == TRAIN_TYPE_NAME
         readBack.economyClassSeats == TRAIN_TYPE_ECONOMY_CLASS_SEATS
@@ -103,14 +114,16 @@ class TrainTypeServiceTest extends TrainticketSpockTest {
                 TRAIN_TYPE_FIRST_CLASS_SEATS, TRAIN_TYPE_AVERAGE_SPEED)
 
         when:
-        trainTypeService.updateTrainType(trainTypeAggregateId,
+        trainTypeService.updateTrainType(new UpdateTrainTypeCommand(
+                unitOfWorkService.createUnitOfWork("updateTrainType"), ServiceMapping.TRAIN_TYPE.serviceName,
+                trainTypeAggregateId,
                 new TrainTypeDto(TRAIN_TYPE_NAME_TWO, TRAIN_TYPE_SEATS_ONE,
-                        TRAIN_TYPE_SEATS_ZERO, TRAIN_TYPE_AVERAGE_SPEED_ONE),
-                unitOfWorkService.createUnitOfWork("updateTrainType"))
+                        TRAIN_TYPE_SEATS_ZERO, TRAIN_TYPE_AVERAGE_SPEED_ONE)))
 
         then: 'read back through a second, fresh UnitOfWork'
-        def readBack = trainTypeService.getTrainTypeById(trainTypeAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = trainTypeService.getTrainTypeById(new GetTrainTypeByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.TRAIN_TYPE.serviceName,
+                trainTypeAggregateId))
         readBack.economyClassSeats == TRAIN_TYPE_SEATS_ONE
         readBack.firstClassSeats == TRAIN_TYPE_SEATS_ZERO
         readBack.averageSpeed == TRAIN_TYPE_AVERAGE_SPEED_ONE
@@ -120,10 +133,11 @@ class TrainTypeServiceTest extends TrainticketSpockTest {
     def "updateTrainType: unknown aggregate id"() {
         // Spec: plan.md §2 TrainType - UpdateTrainType; Path A (aggregateLoadAndRegisterRead)
         when:
-        trainTypeService.updateTrainType(NONEXISTENT_AGGREGATE_ID,
+        trainTypeService.updateTrainType(new UpdateTrainTypeCommand(
+                unitOfWorkService.createUnitOfWork("updateTrainType"), ServiceMapping.TRAIN_TYPE.serviceName,
+                NONEXISTENT_AGGREGATE_ID,
                 new TrainTypeDto(TRAIN_TYPE_NAME, TRAIN_TYPE_SEATS_ONE,
-                        TRAIN_TYPE_SEATS_ZERO, TRAIN_TYPE_AVERAGE_SPEED_ONE),
-                unitOfWorkService.createUnitOfWork("updateTrainType"))
+                        TRAIN_TYPE_SEATS_ZERO, TRAIN_TYPE_AVERAGE_SPEED_ONE)))
 
         then:
         thrown(SimulatorException)
@@ -136,12 +150,14 @@ class TrainTypeServiceTest extends TrainticketSpockTest {
                 TRAIN_TYPE_FIRST_CLASS_SEATS, TRAIN_TYPE_AVERAGE_SPEED)
 
         when:
-        trainTypeService.deleteTrainType(trainTypeAggregateId,
-                unitOfWorkService.createUnitOfWork("deleteTrainType"))
+        trainTypeService.deleteTrainType(new DeleteTrainTypeCommand(
+                unitOfWorkService.createUnitOfWork("deleteTrainType"), ServiceMapping.TRAIN_TYPE.serviceName,
+                trainTypeAggregateId))
 
         and: 'read back through a second, fresh UnitOfWork'
-        trainTypeService.getTrainTypeById(trainTypeAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        trainTypeService.getTrainTypeById(new GetTrainTypeByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.TRAIN_TYPE.serviceName,
+                trainTypeAggregateId))
 
         then: 'DELETED aggregate is not loadable'
         thrown(SimulatorException)
@@ -150,8 +166,9 @@ class TrainTypeServiceTest extends TrainticketSpockTest {
     def "deleteTrainType: unknown aggregate id"() {
         // Spec: plan.md §2 TrainType - DeleteTrainType; Path A (aggregateLoadAndRegisterRead)
         when:
-        trainTypeService.deleteTrainType(NONEXISTENT_AGGREGATE_ID,
-                unitOfWorkService.createUnitOfWork("deleteTrainType"))
+        trainTypeService.deleteTrainType(new DeleteTrainTypeCommand(
+                unitOfWorkService.createUnitOfWork("deleteTrainType"), ServiceMapping.TRAIN_TYPE.serviceName,
+                NONEXISTENT_AGGREGATE_ID))
 
         then:
         thrown(SimulatorException)

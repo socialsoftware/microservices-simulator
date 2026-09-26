@@ -5,9 +5,20 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ulisboa.tecnico.socialsoftware.ms.aggregate.AggregateIdGeneratorService;
+import pt.ulisboa.tecnico.socialsoftware.ms.messaging.api.CommandHandler;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.unitOfWork.UnitOfWork;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.unitOfWork.UnitOfWorkService;
 import pt.ulisboa.tecnico.socialsoftware.ms.utils.DateHandler;
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.order.CancelOrderCommand;
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.order.CollectTicketCommand;
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.order.DeleteOrderCommand;
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.order.GetLeftTicketCountCommand;
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.order.GetOrderByIdCommand;
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.order.GetOrdersByAccountCommand;
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.order.GetOrdersCommand;
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.order.PayOrderCommand;
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.order.PreserveTicketCommand;
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.order.UseTicketCommand;
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.contacts.aggregate.ContactsDto;
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.exception.TrainticketException;
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.order.aggregate.Order;
@@ -23,7 +34,6 @@ import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.route.aggrega
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.trip.aggregate.TripDto;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -55,35 +65,49 @@ public class OrderService {
         this.orderCustomRepository = orderCustomRepository;
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public OrderDto getOrderById(Integer orderAggregateId, UnitOfWork unitOfWork) {
+    public OrderDto getOrderById(GetOrderByIdCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
         return orderFactory.createOrderDto(
-                (Order) unitOfWorkService.aggregateLoadAndRegisterRead(orderAggregateId, unitOfWork));
+                (Order) unitOfWorkService.aggregateLoadAndRegisterRead(command.getOrderAggregateId(), unitOfWork));
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public List<OrderDto> getOrders(UnitOfWork unitOfWork) {
+    public List<OrderDto> getOrders(GetOrdersCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
         return loadAll(orderCustomRepository.findAllLatestActive(), unitOfWork);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public List<OrderDto> getOrdersByAccount(Integer userAggregateId, UnitOfWork unitOfWork) {
-        return loadAll(orderCustomRepository.findAllLatestActiveByUser(userAggregateId), unitOfWork);
+    public List<OrderDto> getOrdersByAccount(GetOrdersByAccountCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        return loadAll(orderCustomRepository.findAllLatestActiveByUser(command.getUserAggregateId()), unitOfWork);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public Integer getLeftTicketCount(Integer tripAggregateId, LocalDate travelDate, SeatClass seatClass,
-                                      Integer capacity, UnitOfWork unitOfWork) {
+    public Integer getLeftTicketCount(GetLeftTicketCountCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
         List<OrderDto> heldSeats = loadAll(
-                orderCustomRepository.findAllLatestActiveHoldingSeatOn(tripAggregateId, travelDate, seatClass),
+                orderCustomRepository.findAllLatestActiveHoldingSeatOn(command.getTripAggregateId(),
+                        command.getTravelDate(), command.getSeatClass()),
                 unitOfWork);
-        return capacity - heldSeats.size();
+        return command.getCapacity() - heldSeats.size();
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public OrderDto preserveTicket(OrderDto requestedOrderDto, ContactsDto contactsDto, TripDto tripDto,
-                                   RouteDto routeDto, PriceConfigDto priceConfigDto, Integer capacity,
-                                   UnitOfWork unitOfWork) {
+    public OrderDto preserveTicket(PreserveTicketCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        OrderDto requestedOrderDto = command.getOrderDto();
+        ContactsDto contactsDto = command.getContactsDto();
+        TripDto tripDto = command.getTripDto();
+        RouteDto routeDto = command.getRouteDto();
+        PriceConfigDto priceConfigDto = command.getPriceConfigDto();
+        Integer capacity = command.getCapacity();
         // [P3] CONTACTS_BELONG_TO_ACCOUNT over the ContactsDto the saga assembled.
         if (!requestedOrderDto.getUserAggregateId().equals(contactsDto.getUserAggregateId())) {
             throw new TrainticketException(CONTACTS_BELONG_TO_ACCOUNT);
@@ -122,33 +146,43 @@ public class OrderService {
         return orderFactory.createOrderDto(order);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void payOrder(Integer orderAggregateId, UnitOfWork unitOfWork) {
-        advanceTo(orderAggregateId, OrderStatus.PAID, unitOfWork);
+    public void payOrder(PayOrderCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        advanceTo(command.getOrderAggregateId(), OrderStatus.PAID, unitOfWork);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void collectTicket(Integer orderAggregateId, UnitOfWork unitOfWork) {
-        advanceTo(orderAggregateId, OrderStatus.COLLECTED, unitOfWork);
+    public void collectTicket(CollectTicketCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        advanceTo(command.getOrderAggregateId(), OrderStatus.COLLECTED, unitOfWork);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void useTicket(Integer orderAggregateId, UnitOfWork unitOfWork) {
-        advanceTo(orderAggregateId, OrderStatus.USED, unitOfWork);
+    public void useTicket(UseTicketCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        advanceTo(command.getOrderAggregateId(), OrderStatus.USED, unitOfWork);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void cancelOrder(Integer orderAggregateId, UnitOfWork unitOfWork) {
-        Order oldOrder = (Order) unitOfWorkService.aggregateLoadAndRegisterRead(orderAggregateId, unitOfWork);
+    public void cancelOrder(CancelOrderCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        Order oldOrder = (Order) unitOfWorkService.aggregateLoadAndRegisterRead(command.getOrderAggregateId(), unitOfWork);
         Order newOrder = orderFactory.createOrderCopy(oldOrder);
         newOrder.cancel(DateHandler.now());
 
         unitOfWorkService.registerChanged(newOrder, unitOfWork);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void deleteOrder(Integer orderAggregateId, UnitOfWork unitOfWork) {
-        Order oldOrder = (Order) unitOfWorkService.aggregateLoadAndRegisterRead(orderAggregateId, unitOfWork);
+    public void deleteOrder(DeleteOrderCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        Order oldOrder = (Order) unitOfWorkService.aggregateLoadAndRegisterRead(command.getOrderAggregateId(), unitOfWork);
         Order newOrder = orderFactory.createOrderCopy(oldOrder);
         newOrder.remove();
 

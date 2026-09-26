@@ -6,7 +6,18 @@ import org.springframework.context.annotation.Import
 import org.springframework.transaction.annotation.Transactional
 import pt.ulisboa.tecnico.socialsoftware.ms.exception.SimulatorException
 import pt.ulisboa.tecnico.socialsoftware.trainticket.BeanConfigurationSagas
+import pt.ulisboa.tecnico.socialsoftware.trainticket.ServiceMapping
 import pt.ulisboa.tecnico.socialsoftware.trainticket.TrainticketSpockTest
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.order.CancelOrderCommand
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.order.CollectTicketCommand
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.order.DeleteOrderCommand
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.order.GetLeftTicketCountCommand
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.order.GetOrderByIdCommand
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.order.GetOrdersByAccountCommand
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.order.GetOrdersCommand
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.order.PayOrderCommand
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.order.PreserveTicketCommand
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.order.UseTicketCommand
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.exception.TrainticketException
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.order.aggregate.OrderDto
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.order.aggregate.OrderStatus
@@ -33,8 +44,8 @@ class OrderServiceTest extends TrainticketSpockTest {
         def orderAggregateId = createOrder(userAggregateId, contactsAggregateId, tripAggregateId)
 
         when:
-        def result = orderService.getOrderById(orderAggregateId,
-                unitOfWorkService.createUnitOfWork("getOrderById"))
+        def result = orderService.getOrderById(new GetOrderByIdCommand(
+                unitOfWorkService.createUnitOfWork("getOrderById"), ServiceMapping.ORDER.serviceName, orderAggregateId))
 
         then:
         result.aggregateId == orderAggregateId
@@ -55,8 +66,9 @@ class OrderServiceTest extends TrainticketSpockTest {
     def "getOrderById: unknown aggregate id"() {
         // Spec: plan.md §8 Order - GetOrderById; Path A (aggregateLoadAndRegisterRead)
         when:
-        orderService.getOrderById(NONEXISTENT_AGGREGATE_ID,
-                unitOfWorkService.createUnitOfWork("getOrderById"))
+        orderService.getOrderById(new GetOrderByIdCommand(
+                unitOfWorkService.createUnitOfWork("getOrderById"), ServiceMapping.ORDER.serviceName,
+                NONEXISTENT_AGGREGATE_ID))
 
         then:
         thrown(SimulatorException)
@@ -73,7 +85,8 @@ class OrderServiceTest extends TrainticketSpockTest {
                 ORDER_TRAVEL_DATE, ORDER_FROM_STATION_NAME, ORDER_TO_STATION_NAME, ORDER_SEAT_CLASS_TWO)
 
         when:
-        def result = orderService.getOrders(unitOfWorkService.createUnitOfWork("getOrders"))
+        def result = orderService.getOrders(new GetOrdersCommand(
+                unitOfWorkService.createUnitOfWork("getOrders"), ServiceMapping.ORDER.serviceName))
 
         then:
         result.size() == 2
@@ -84,7 +97,8 @@ class OrderServiceTest extends TrainticketSpockTest {
     def "getOrders: no order exists"() {
         // Spec: plan.md §8 Order - GetOrders; an empty result is a valid answer
         when:
-        def result = orderService.getOrders(unitOfWorkService.createUnitOfWork("getOrders"))
+        def result = orderService.getOrders(new GetOrdersCommand(
+                unitOfWorkService.createUnitOfWork("getOrders"), ServiceMapping.ORDER.serviceName))
 
         then:
         result.isEmpty()
@@ -104,8 +118,9 @@ class OrderServiceTest extends TrainticketSpockTest {
         createOrder(otherUserAggregateId, otherContactsAggregateId, tripAggregateId)
 
         when:
-        def result = orderService.getOrdersByAccount(userAggregateId,
-                unitOfWorkService.createUnitOfWork("getOrdersByAccount"))
+        def result = orderService.getOrdersByAccount(new GetOrdersByAccountCommand(
+                unitOfWorkService.createUnitOfWork("getOrdersByAccount"), ServiceMapping.ORDER.serviceName,
+                userAggregateId))
 
         then:
         result.size() == 1
@@ -120,8 +135,9 @@ class OrderServiceTest extends TrainticketSpockTest {
         def userAggregateId = createUser()
 
         when:
-        def result = orderService.getOrdersByAccount(userAggregateId,
-                unitOfWorkService.createUnitOfWork("getOrdersByAccount"))
+        def result = orderService.getOrdersByAccount(new GetOrdersByAccountCommand(
+                unitOfWorkService.createUnitOfWork("getOrdersByAccount"), ServiceMapping.ORDER.serviceName,
+                userAggregateId))
 
         then:
         result.isEmpty()
@@ -137,8 +153,9 @@ class OrderServiceTest extends TrainticketSpockTest {
         createOrder(userAggregateId, contactsAggregateId, tripAggregateId)
 
         when:
-        def result = orderService.getLeftTicketCount(tripAggregateId, ORDER_TRAVEL_DATE, ORDER_SEAT_CLASS,
-                TRAIN_TYPE_ECONOMY_CLASS_SEATS, unitOfWorkService.createUnitOfWork("getLeftTicketCount"))
+        def result = orderService.getLeftTicketCount(new GetLeftTicketCountCommand(
+                unitOfWorkService.createUnitOfWork("getLeftTicketCount"), ServiceMapping.ORDER.serviceName,
+                tripAggregateId, ORDER_TRAVEL_DATE, ORDER_SEAT_CLASS, TRAIN_TYPE_ECONOMY_CLASS_SEATS))
 
         then:
         result == TRAIN_TYPE_ECONOMY_CLASS_SEATS - 2
@@ -153,8 +170,9 @@ class OrderServiceTest extends TrainticketSpockTest {
         createOrder(userAggregateId, contactsAggregateId, tripAggregateId)
 
         when:
-        def result = orderService.getLeftTicketCount(tripAggregateId, ORDER_TRAVEL_DATE, ORDER_SEAT_CLASS_TWO,
-                TRAIN_TYPE_FIRST_CLASS_SEATS, unitOfWorkService.createUnitOfWork("getLeftTicketCount"))
+        def result = orderService.getLeftTicketCount(new GetLeftTicketCountCommand(
+                unitOfWorkService.createUnitOfWork("getLeftTicketCount"), ServiceMapping.ORDER.serviceName,
+                tripAggregateId, ORDER_TRAVEL_DATE, ORDER_SEAT_CLASS_TWO, TRAIN_TYPE_FIRST_CLASS_SEATS))
 
         then:
         result == TRAIN_TYPE_FIRST_CLASS_SEATS
@@ -166,8 +184,9 @@ class OrderServiceTest extends TrainticketSpockTest {
         def tripAggregateId = createBookableTrip()
 
         when:
-        def result = orderService.getLeftTicketCount(tripAggregateId, ORDER_TRAVEL_DATE, ORDER_SEAT_CLASS,
-                TRAIN_TYPE_ECONOMY_CLASS_SEATS, unitOfWorkService.createUnitOfWork("getLeftTicketCount"))
+        def result = orderService.getLeftTicketCount(new GetLeftTicketCountCommand(
+                unitOfWorkService.createUnitOfWork("getLeftTicketCount"), ServiceMapping.ORDER.serviceName,
+                tripAggregateId, ORDER_TRAVEL_DATE, ORDER_SEAT_CLASS, TRAIN_TYPE_ECONOMY_CLASS_SEATS))
 
         then:
         result == TRAIN_TYPE_ECONOMY_CLASS_SEATS
@@ -211,14 +230,15 @@ class OrderServiceTest extends TrainticketSpockTest {
         def context = bookingContext(tripAggregateId, contactsAggregateId)
 
         when:
-        def result = orderService.preserveTicket(
+        def result = orderService.preserveTicket(new PreserveTicketCommand(
+                unitOfWorkService.createUnitOfWork("preserveTicket"), ServiceMapping.ORDER.serviceName,
                 bookingRequest(userAggregateId, contactsAggregateId, tripAggregateId),
                 context.contacts, context.trip, context.route, context.priceConfig,
-                TRAIN_TYPE_ECONOMY_CLASS_SEATS, unitOfWorkService.createUnitOfWork("preserveTicket"))
+                TRAIN_TYPE_ECONOMY_CLASS_SEATS))
 
         then: 'read back through a second, fresh UnitOfWork'
-        def readBack = orderService.getOrderById(result.aggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = orderService.getOrderById(new GetOrderByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.ORDER.serviceName, result.aggregateId))
         readBack.status == OrderStatus.NOTPAID
         readBack.price == ORDER_BOOKED_PRICE
         readBack.departureTime == ORDER_DEPARTURE_TIME
@@ -243,10 +263,11 @@ class OrderServiceTest extends TrainticketSpockTest {
         def context = bookingContext(tripAggregateId, contactsAggregateId)
 
         when:
-        def result = orderService.preserveTicket(
+        def result = orderService.preserveTicket(new PreserveTicketCommand(
+                unitOfWorkService.createUnitOfWork("preserveTicket"), ServiceMapping.ORDER.serviceName,
                 bookingRequest(userAggregateId, contactsAggregateId, tripAggregateId, ORDER_SEAT_CLASS_TWO),
                 context.contacts, context.trip, context.route, context.priceConfig,
-                TRAIN_TYPE_FIRST_CLASS_SEATS, unitOfWorkService.createUnitOfWork("preserveTicket"))
+                TRAIN_TYPE_FIRST_CLASS_SEATS))
 
         then:
         result.price == ORDER_BOOKED_PRICE_FIRST_CLASS
@@ -262,14 +283,16 @@ class OrderServiceTest extends TrainticketSpockTest {
         def tripAggregateId = createBookableTrip()
         def firstAggregateId = createOrder(userAggregateId, contactsAggregateId, tripAggregateId)
         createOrder(userAggregateId, contactsAggregateId, tripAggregateId)
-        orderService.cancelOrder(firstAggregateId, unitOfWorkService.createUnitOfWork("cancelOrder"))
+        orderService.cancelOrder(new CancelOrderCommand(
+                unitOfWorkService.createUnitOfWork("cancelOrder"), ServiceMapping.ORDER.serviceName, firstAggregateId))
         def context = bookingContext(tripAggregateId, contactsAggregateId)
 
         when:
-        def result = orderService.preserveTicket(
+        def result = orderService.preserveTicket(new PreserveTicketCommand(
+                unitOfWorkService.createUnitOfWork("preserveTicket"), ServiceMapping.ORDER.serviceName,
                 bookingRequest(userAggregateId, contactsAggregateId, tripAggregateId),
                 context.contacts, context.trip, context.route, context.priceConfig,
-                TRAIN_TYPE_ECONOMY_CLASS_SEATS, unitOfWorkService.createUnitOfWork("preserveTicket"))
+                TRAIN_TYPE_ECONOMY_CLASS_SEATS))
 
         then: 'the cancelled order released seat 1, so the new booking reuses it'
         result.seatNumber == 1
@@ -286,10 +309,11 @@ class OrderServiceTest extends TrainticketSpockTest {
         def context = bookingContext(tripAggregateId, contactsAggregateId)
 
         when:
-        orderService.preserveTicket(
+        orderService.preserveTicket(new PreserveTicketCommand(
+                unitOfWorkService.createUnitOfWork("preserveTicket"), ServiceMapping.ORDER.serviceName,
                 bookingRequest(userAggregateId, contactsAggregateId, tripAggregateId),
                 context.contacts, context.trip, context.route, context.priceConfig,
-                TRAIN_TYPE_ECONOMY_CLASS_SEATS, unitOfWorkService.createUnitOfWork("preserveTicket"))
+                TRAIN_TYPE_ECONOMY_CLASS_SEATS))
 
         then:
         def ex = thrown(TrainticketException)
@@ -305,11 +329,12 @@ class OrderServiceTest extends TrainticketSpockTest {
         def context = bookingContext(tripAggregateId, contactsAggregateId)
 
         when:
-        orderService.preserveTicket(
+        orderService.preserveTicket(new PreserveTicketCommand(
+                unitOfWorkService.createUnitOfWork("preserveTicket"), ServiceMapping.ORDER.serviceName,
                 bookingRequest(userAggregateId, contactsAggregateId, tripAggregateId, ORDER_SEAT_CLASS,
                         fromStationName, toStationName),
                 context.contacts, context.trip, context.route, context.priceConfig,
-                TRAIN_TYPE_ECONOMY_CLASS_SEATS, unitOfWorkService.createUnitOfWork("preserveTicket"))
+                TRAIN_TYPE_ECONOMY_CLASS_SEATS))
 
         then:
         def ex = thrown(TrainticketException)
@@ -331,10 +356,11 @@ class OrderServiceTest extends TrainticketSpockTest {
         def context = bookingContext(tripAggregateId, contactsAggregateId)
 
         when:
-        def result = orderService.preserveTicket(
+        def result = orderService.preserveTicket(new PreserveTicketCommand(
+                unitOfWorkService.createUnitOfWork("preserveTicket"), ServiceMapping.ORDER.serviceName,
                 bookingRequest(userAggregateId, contactsAggregateId, tripAggregateId, ORDER_SEAT_CLASS_TWO),
                 context.contacts, context.trip, context.route, context.priceConfig,
-                TRAIN_TYPE_SEATS_ONE, unitOfWorkService.createUnitOfWork("preserveTicket"))
+                TRAIN_TYPE_SEATS_ONE))
 
         then:
         notThrown(TrainticketException)
@@ -348,16 +374,18 @@ class OrderServiceTest extends TrainticketSpockTest {
         def contactsAggregateId = createContacts(userAggregateId)
         def tripAggregateId = createBookableTrip()
         def context = bookingContext(tripAggregateId, contactsAggregateId)
-        orderService.preserveTicket(
+        orderService.preserveTicket(new PreserveTicketCommand(
+                unitOfWorkService.createUnitOfWork("preserveTicket"), ServiceMapping.ORDER.serviceName,
                 bookingRequest(userAggregateId, contactsAggregateId, tripAggregateId, ORDER_SEAT_CLASS_TWO),
                 context.contacts, context.trip, context.route, context.priceConfig,
-                TRAIN_TYPE_SEATS_ONE, unitOfWorkService.createUnitOfWork("preserveTicket"))
+                TRAIN_TYPE_SEATS_ONE))
 
         when:
-        orderService.preserveTicket(
+        orderService.preserveTicket(new PreserveTicketCommand(
+                unitOfWorkService.createUnitOfWork("preserveTicket"), ServiceMapping.ORDER.serviceName,
                 bookingRequest(userAggregateId, contactsAggregateId, tripAggregateId, ORDER_SEAT_CLASS_TWO),
                 context.contacts, context.trip, context.route, context.priceConfig,
-                TRAIN_TYPE_SEATS_ONE, unitOfWorkService.createUnitOfWork("preserveTicket"))
+                TRAIN_TYPE_SEATS_ONE))
 
         then:
         def ex = thrown(TrainticketException)
@@ -370,11 +398,12 @@ class OrderServiceTest extends TrainticketSpockTest {
         def orderAggregateId = createOrder()
 
         when:
-        orderService.payOrder(orderAggregateId, unitOfWorkService.createUnitOfWork("payOrder"))
+        orderService.payOrder(new PayOrderCommand(
+                unitOfWorkService.createUnitOfWork("payOrder"), ServiceMapping.ORDER.serviceName, orderAggregateId))
 
         then: 'read back through a second, fresh UnitOfWork'
-        def readBack = orderService.getOrderById(orderAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = orderService.getOrderById(new GetOrderByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.ORDER.serviceName, orderAggregateId))
         readBack.status == OrderStatus.PAID
         readBack.refundAmount == null
         readBack.cancelledTime == null
@@ -384,14 +413,16 @@ class OrderServiceTest extends TrainticketSpockTest {
         // Spec: plan.md §8 Order - CollectTicket
         given:
         def orderAggregateId = createOrder()
-        orderService.payOrder(orderAggregateId, unitOfWorkService.createUnitOfWork("payOrder"))
+        orderService.payOrder(new PayOrderCommand(
+                unitOfWorkService.createUnitOfWork("payOrder"), ServiceMapping.ORDER.serviceName, orderAggregateId))
 
         when:
-        orderService.collectTicket(orderAggregateId, unitOfWorkService.createUnitOfWork("collectTicket"))
+        orderService.collectTicket(new CollectTicketCommand(
+                unitOfWorkService.createUnitOfWork("collectTicket"), ServiceMapping.ORDER.serviceName, orderAggregateId))
 
         then:
-        def readBack = orderService.getOrderById(orderAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = orderService.getOrderById(new GetOrderByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.ORDER.serviceName, orderAggregateId))
         readBack.status == OrderStatus.COLLECTED
     }
 
@@ -399,15 +430,18 @@ class OrderServiceTest extends TrainticketSpockTest {
         // Spec: plan.md §8 Order - UseTicket
         given:
         def orderAggregateId = createOrder()
-        orderService.payOrder(orderAggregateId, unitOfWorkService.createUnitOfWork("payOrder"))
-        orderService.collectTicket(orderAggregateId, unitOfWorkService.createUnitOfWork("collectTicket"))
+        orderService.payOrder(new PayOrderCommand(
+                unitOfWorkService.createUnitOfWork("payOrder"), ServiceMapping.ORDER.serviceName, orderAggregateId))
+        orderService.collectTicket(new CollectTicketCommand(
+                unitOfWorkService.createUnitOfWork("collectTicket"), ServiceMapping.ORDER.serviceName, orderAggregateId))
 
         when:
-        orderService.useTicket(orderAggregateId, unitOfWorkService.createUnitOfWork("useTicket"))
+        orderService.useTicket(new UseTicketCommand(
+                unitOfWorkService.createUnitOfWork("useTicket"), ServiceMapping.ORDER.serviceName, orderAggregateId))
 
         then:
-        def readBack = orderService.getOrderById(orderAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = orderService.getOrderById(new GetOrderByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.ORDER.serviceName, orderAggregateId))
         readBack.status == OrderStatus.USED
     }
 
@@ -417,7 +451,8 @@ class OrderServiceTest extends TrainticketSpockTest {
         def orderAggregateId = createOrder()
 
         when:
-        orderService.collectTicket(orderAggregateId, unitOfWorkService.createUnitOfWork("collectTicket"))
+        orderService.collectTicket(new CollectTicketCommand(
+                unitOfWorkService.createUnitOfWork("collectTicket"), ServiceMapping.ORDER.serviceName, orderAggregateId))
 
         then:
         def ex = thrown(TrainticketException)
@@ -430,11 +465,12 @@ class OrderServiceTest extends TrainticketSpockTest {
         def orderAggregateId = createOrder()
 
         when:
-        orderService.cancelOrder(orderAggregateId, unitOfWorkService.createUnitOfWork("cancelOrder"))
+        orderService.cancelOrder(new CancelOrderCommand(
+                unitOfWorkService.createUnitOfWork("cancelOrder"), ServiceMapping.ORDER.serviceName, orderAggregateId))
 
         then: 'read back through a second, fresh UnitOfWork'
-        def readBack = orderService.getOrderById(orderAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = orderService.getOrderById(new GetOrderByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.ORDER.serviceName, orderAggregateId))
         readBack.status == OrderStatus.CANCELLED
         readBack.refundAmount == ORDER_REFUND_NONE
         readBack.cancelledTime != null
@@ -444,14 +480,16 @@ class OrderServiceTest extends TrainticketSpockTest {
         // Spec: plan.md §8 Order - CancelOrder; rule ORDER_REFUND_AMOUNT, the paid branch
         given:
         def orderAggregateId = createOrder()
-        orderService.payOrder(orderAggregateId, unitOfWorkService.createUnitOfWork("payOrder"))
+        orderService.payOrder(new PayOrderCommand(
+                unitOfWorkService.createUnitOfWork("payOrder"), ServiceMapping.ORDER.serviceName, orderAggregateId))
 
         when:
-        orderService.cancelOrder(orderAggregateId, unitOfWorkService.createUnitOfWork("cancelOrder"))
+        orderService.cancelOrder(new CancelOrderCommand(
+                unitOfWorkService.createUnitOfWork("cancelOrder"), ServiceMapping.ORDER.serviceName, orderAggregateId))
 
         then:
-        def readBack = orderService.getOrderById(orderAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = orderService.getOrderById(new GetOrderByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.ORDER.serviceName, orderAggregateId))
         readBack.status == OrderStatus.CANCELLED
         readBack.refundAmount == ORDER_BOOKED_REFUND_PAID
         readBack.cancelledTime.isBefore(readBack.departureTime)
@@ -463,10 +501,12 @@ class OrderServiceTest extends TrainticketSpockTest {
         def orderAggregateId = createOrder()
 
         when:
-        orderService.deleteOrder(orderAggregateId, unitOfWorkService.createUnitOfWork("deleteOrder"))
+        orderService.deleteOrder(new DeleteOrderCommand(
+                unitOfWorkService.createUnitOfWork("deleteOrder"), ServiceMapping.ORDER.serviceName, orderAggregateId))
 
         and: 'attempt to load the now-deleted order'
-        orderService.getOrderById(orderAggregateId, unitOfWorkService.createUnitOfWork("check"))
+        orderService.getOrderById(new GetOrderByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.ORDER.serviceName, orderAggregateId))
 
         then:
         thrown(SimulatorException)
@@ -475,14 +515,20 @@ class OrderServiceTest extends TrainticketSpockTest {
     def "#serviceMethod: unknown aggregate id"() {
         // Spec: plan.md §8 Order - the write methods load by id; Path A (aggregateLoadAndRegisterRead)
         when:
-        orderService."$serviceMethod"(NONEXISTENT_AGGREGATE_ID,
-                unitOfWorkService.createUnitOfWork(serviceMethod as String))
+        orderService."$serviceMethod"(commandClass.newInstance(
+                unitOfWorkService.createUnitOfWork(serviceMethod as String), ServiceMapping.ORDER.serviceName,
+                NONEXISTENT_AGGREGATE_ID))
 
         then:
         thrown(SimulatorException)
 
         where:
-        serviceMethod << ["payOrder", "collectTicket", "useTicket", "cancelOrder", "deleteOrder"]
+        serviceMethod   | commandClass
+        "payOrder"      | PayOrderCommand
+        "collectTicket" | CollectTicketCommand
+        "useTicket"     | UseTicketCommand
+        "cancelOrder"   | CancelOrderCommand
+        "deleteOrder"   | DeleteOrderCommand
     }
 
     @TestConfiguration

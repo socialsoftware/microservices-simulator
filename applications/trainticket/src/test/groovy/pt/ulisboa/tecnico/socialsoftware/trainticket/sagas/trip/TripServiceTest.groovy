@@ -6,7 +6,13 @@ import org.springframework.context.annotation.Import
 import org.springframework.transaction.annotation.Transactional
 import pt.ulisboa.tecnico.socialsoftware.ms.exception.SimulatorException
 import pt.ulisboa.tecnico.socialsoftware.trainticket.BeanConfigurationSagas
+import pt.ulisboa.tecnico.socialsoftware.trainticket.ServiceMapping
 import pt.ulisboa.tecnico.socialsoftware.trainticket.TrainticketSpockTest
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.trip.CreateTripCommand
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.trip.DeleteTripCommand
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.trip.GetTripByIdCommand
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.trip.GetTripsCommand
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.trip.UpdateTripCommand
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.exception.TrainticketException
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.trip.aggregate.TripDto
 
@@ -26,8 +32,8 @@ class TripServiceTest extends TrainticketSpockTest {
                 TRIP_START_TIME, TRIP_END_TIME)
 
         when:
-        def result = tripService.getTripById(tripAggregateId,
-                unitOfWorkService.createUnitOfWork("getTripById"))
+        def result = tripService.getTripById(new GetTripByIdCommand(
+                unitOfWorkService.createUnitOfWork("getTripById"), ServiceMapping.TRIP.serviceName, tripAggregateId))
 
         then:
         result.aggregateId == tripAggregateId
@@ -42,8 +48,9 @@ class TripServiceTest extends TrainticketSpockTest {
     def "getTripById: unknown aggregate id"() {
         // Spec: plan.md §6 Trip - GetTripById; Path A (aggregateLoadAndRegisterRead)
         when:
-        tripService.getTripById(NONEXISTENT_AGGREGATE_ID,
-                unitOfWorkService.createUnitOfWork("getTripById"))
+        tripService.getTripById(new GetTripByIdCommand(
+                unitOfWorkService.createUnitOfWork("getTripById"), ServiceMapping.TRIP.serviceName,
+                NONEXISTENT_AGGREGATE_ID))
 
         then:
         thrown(SimulatorException)
@@ -62,7 +69,8 @@ class TripServiceTest extends TrainticketSpockTest {
                 TRIP_START_TIME, TRIP_END_TIME_TWO)
 
         when:
-        def result = tripService.getTrips(unitOfWorkService.createUnitOfWork("getTrips"))
+        def result = tripService.getTrips(new GetTripsCommand(
+                unitOfWorkService.createUnitOfWork("getTrips"), ServiceMapping.TRIP.serviceName))
 
         then:
         result.size() == 2
@@ -79,7 +87,8 @@ class TripServiceTest extends TrainticketSpockTest {
     def "getTrips: no trip exists"() {
         // Spec: plan.md §6 Trip - GetTrips
         when:
-        def result = tripService.getTrips(unitOfWorkService.createUnitOfWork("getTrips"))
+        def result = tripService.getTrips(new GetTripsCommand(
+                unitOfWorkService.createUnitOfWork("getTrips"), ServiceMapping.TRIP.serviceName))
 
         then:
         result.isEmpty()
@@ -92,14 +101,14 @@ class TripServiceTest extends TrainticketSpockTest {
         def trainTypeAggregateId = createTrainType()
 
         when:
-        def result = tripService.createTrip(
+        def result = tripService.createTrip(new CreateTripCommand(
+                unitOfWorkService.createUnitOfWork("createTrip"), ServiceMapping.TRIP.serviceName,
                 new TripDto(TRIP_NUMBER, routeAggregateId, trainTypeAggregateId,
-                        TRIP_START_TIME, TRIP_END_TIME),
-                unitOfWorkService.createUnitOfWork("createTrip"))
+                        TRIP_START_TIME, TRIP_END_TIME)))
 
         then: 'read back through a second, fresh UnitOfWork'
-        def readBack = tripService.getTripById(result.aggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = tripService.getTripById(new GetTripByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.TRIP.serviceName, result.aggregateId))
         readBack.tripNumber == TRIP_NUMBER
         readBack.routeAggregateId == routeAggregateId
         readBack.trainTypeAggregateId == trainTypeAggregateId
@@ -114,12 +123,12 @@ class TripServiceTest extends TrainticketSpockTest {
         createTrip(TRIP_NUMBER, createRoute(), createTrainType(), TRIP_START_TIME, TRIP_END_TIME)
 
         when:
-        tripService.createTrip(
+        tripService.createTrip(new CreateTripCommand(
+                unitOfWorkService.createUnitOfWork("createTrip"), ServiceMapping.TRIP.serviceName,
                 new TripDto(TRIP_NUMBER,
                         createRoute(ROUTE_MIDDLE_STATION_NAME, ROUTE_OTHER_STATION_NAME),
                         createTrainType(TRAIN_TYPE_NAME_TWO),
-                        TRIP_START_TIME, TRIP_END_TIME_TWO),
-                unitOfWorkService.createUnitOfWork("createTrip"))
+                        TRIP_START_TIME, TRIP_END_TIME_TWO)))
 
         then:
         def ex = thrown(TrainticketException)
@@ -131,20 +140,22 @@ class TripServiceTest extends TrainticketSpockTest {
         given: 'the trip holding the trip number has been deleted'
         def deletedAggregateId = createTrip(TRIP_NUMBER, createRoute(), createTrainType(),
                 TRIP_START_TIME, TRIP_END_TIME)
-        tripService.deleteTrip(deletedAggregateId, unitOfWorkService.createUnitOfWork("deleteTrip"))
+        tripService.deleteTrip(new DeleteTripCommand(
+                unitOfWorkService.createUnitOfWork("deleteTrip"), ServiceMapping.TRIP.serviceName, deletedAggregateId))
 
         when:
-        def result = tripService.createTrip(
+        def result = tripService.createTrip(new CreateTripCommand(
+                unitOfWorkService.createUnitOfWork("createTrip"), ServiceMapping.TRIP.serviceName,
                 new TripDto(TRIP_NUMBER,
                         createRoute(ROUTE_MIDDLE_STATION_NAME, ROUTE_OTHER_STATION_NAME),
                         createTrainType(TRAIN_TYPE_NAME_TWO),
-                        TRIP_START_TIME, TRIP_END_TIME_TWO),
-                unitOfWorkService.createUnitOfWork("createTrip"))
+                        TRIP_START_TIME, TRIP_END_TIME_TWO)))
 
         then: 'the freed trip number is accepted'
         notThrown(TrainticketException)
-        tripService.getTripById(result.aggregateId,
-                unitOfWorkService.createUnitOfWork("check")).tripNumber == TRIP_NUMBER
+        tripService.getTripById(new GetTripByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.TRIP.serviceName,
+                result.aggregateId)).tripNumber == TRIP_NUMBER
     }
 
     def "updateTrip: new times persisted and readable through a fresh UnitOfWork"() {
@@ -153,14 +164,14 @@ class TripServiceTest extends TrainticketSpockTest {
         def tripAggregateId = createTrip()
 
         when:
-        tripService.updateTrip(tripAggregateId,
+        tripService.updateTrip(new UpdateTripCommand(
+                unitOfWorkService.createUnitOfWork("updateTrip"), ServiceMapping.TRIP.serviceName, tripAggregateId,
                 new TripDto(TRIP_NUMBER, TRIP_ROUTE_AGGREGATE_ID, TRIP_TRAIN_TYPE_AGGREGATE_ID,
-                        TRIP_START_TIME, TRIP_END_TIME_TWO),
-                unitOfWorkService.createUnitOfWork("updateTrip"))
+                        TRIP_START_TIME, TRIP_END_TIME_TWO)))
 
         then: 'read back through a second, fresh UnitOfWork'
-        def readBack = tripService.getTripById(tripAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = tripService.getTripById(new GetTripByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.TRIP.serviceName, tripAggregateId))
         readBack.endTime == TRIP_END_TIME_TWO
         readBack.startTime == TRIP_START_TIME
     }
@@ -168,10 +179,11 @@ class TripServiceTest extends TrainticketSpockTest {
     def "updateTrip: unknown aggregate id"() {
         // Spec: plan.md §6 Trip - UpdateTrip; Path A (aggregateLoadAndRegisterRead)
         when:
-        tripService.updateTrip(NONEXISTENT_AGGREGATE_ID,
+        tripService.updateTrip(new UpdateTripCommand(
+                unitOfWorkService.createUnitOfWork("updateTrip"), ServiceMapping.TRIP.serviceName,
+                NONEXISTENT_AGGREGATE_ID,
                 new TripDto(TRIP_NUMBER, TRIP_ROUTE_AGGREGATE_ID, TRIP_TRAIN_TYPE_AGGREGATE_ID,
-                        TRIP_START_TIME, TRIP_END_TIME_TWO),
-                unitOfWorkService.createUnitOfWork("updateTrip"))
+                        TRIP_START_TIME, TRIP_END_TIME_TWO)))
 
         then:
         thrown(SimulatorException)
@@ -183,10 +195,12 @@ class TripServiceTest extends TrainticketSpockTest {
         def tripAggregateId = createTrip()
 
         when:
-        tripService.deleteTrip(tripAggregateId, unitOfWorkService.createUnitOfWork("deleteTrip"))
+        tripService.deleteTrip(new DeleteTripCommand(
+                unitOfWorkService.createUnitOfWork("deleteTrip"), ServiceMapping.TRIP.serviceName, tripAggregateId))
 
         and: 'read back through a second, fresh UnitOfWork'
-        tripService.getTripById(tripAggregateId, unitOfWorkService.createUnitOfWork("check"))
+        tripService.getTripById(new GetTripByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.TRIP.serviceName, tripAggregateId))
 
         then:
         thrown(SimulatorException)
@@ -195,8 +209,9 @@ class TripServiceTest extends TrainticketSpockTest {
     def "deleteTrip: unknown aggregate id"() {
         // Spec: plan.md §6 Trip - DeleteTrip; Path A (aggregateLoadAndRegisterRead)
         when:
-        tripService.deleteTrip(NONEXISTENT_AGGREGATE_ID,
-                unitOfWorkService.createUnitOfWork("deleteTrip"))
+        tripService.deleteTrip(new DeleteTripCommand(
+                unitOfWorkService.createUnitOfWork("deleteTrip"), ServiceMapping.TRIP.serviceName,
+                NONEXISTENT_AGGREGATE_ID))
 
         then:
         thrown(SimulatorException)

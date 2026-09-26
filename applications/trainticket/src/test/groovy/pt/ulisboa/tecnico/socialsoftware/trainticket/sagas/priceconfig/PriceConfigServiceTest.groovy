@@ -6,7 +6,14 @@ import org.springframework.context.annotation.Import
 import org.springframework.transaction.annotation.Transactional
 import pt.ulisboa.tecnico.socialsoftware.ms.exception.SimulatorException
 import pt.ulisboa.tecnico.socialsoftware.trainticket.BeanConfigurationSagas
+import pt.ulisboa.tecnico.socialsoftware.trainticket.ServiceMapping
 import pt.ulisboa.tecnico.socialsoftware.trainticket.TrainticketSpockTest
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.priceconfig.CreatePriceConfigCommand
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.priceconfig.DeletePriceConfigCommand
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.priceconfig.GetPriceConfigByIdCommand
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.priceconfig.GetPriceConfigByRouteAndTrainTypeCommand
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.priceconfig.GetPriceConfigsCommand
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.priceconfig.UpdatePriceConfigCommand
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.exception.TrainticketException
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.priceconfig.aggregate.PriceConfigDto
 
@@ -24,8 +31,9 @@ class PriceConfigServiceTest extends TrainticketSpockTest {
         def priceConfigAggregateId = createPriceConfig()
 
         when:
-        def result = priceConfigService.getPriceConfigById(priceConfigAggregateId,
-                unitOfWorkService.createUnitOfWork("getPriceConfigById"))
+        def result = priceConfigService.getPriceConfigById(new GetPriceConfigByIdCommand(
+                unitOfWorkService.createUnitOfWork("getPriceConfigById"), ServiceMapping.PRICE_CONFIG.serviceName,
+                priceConfigAggregateId))
 
         then:
         result.aggregateId == priceConfigAggregateId
@@ -39,8 +47,9 @@ class PriceConfigServiceTest extends TrainticketSpockTest {
     def "getPriceConfigById: unknown aggregate id"() {
         // Spec: plan.md §7 PriceConfig - GetPriceConfigById; Path A (aggregateLoadAndRegisterRead)
         when:
-        priceConfigService.getPriceConfigById(NONEXISTENT_AGGREGATE_ID,
-                unitOfWorkService.createUnitOfWork("getPriceConfigById"))
+        priceConfigService.getPriceConfigById(new GetPriceConfigByIdCommand(
+                unitOfWorkService.createUnitOfWork("getPriceConfigById"), ServiceMapping.PRICE_CONFIG.serviceName,
+                NONEXISTENT_AGGREGATE_ID))
 
         then:
         thrown(SimulatorException)
@@ -57,8 +66,8 @@ class PriceConfigServiceTest extends TrainticketSpockTest {
                 PRICE_CONFIG_BASIC_RATE_TWO, PRICE_CONFIG_FIRST_CLASS_RATE_TWO)
 
         when:
-        def result = priceConfigService.getPriceConfigs(
-                unitOfWorkService.createUnitOfWork("getPriceConfigs"))
+        def result = priceConfigService.getPriceConfigs(new GetPriceConfigsCommand(
+                unitOfWorkService.createUnitOfWork("getPriceConfigs"), ServiceMapping.PRICE_CONFIG.serviceName))
 
         then:
         result.size() == 2
@@ -77,8 +86,8 @@ class PriceConfigServiceTest extends TrainticketSpockTest {
     def "getPriceConfigs: no price config exists"() {
         // Spec: plan.md §7 PriceConfig - GetPriceConfigs; an empty result is a valid answer
         when:
-        def result = priceConfigService.getPriceConfigs(
-                unitOfWorkService.createUnitOfWork("getPriceConfigs"))
+        def result = priceConfigService.getPriceConfigs(new GetPriceConfigsCommand(
+                unitOfWorkService.createUnitOfWork("getPriceConfigs"), ServiceMapping.PRICE_CONFIG.serviceName))
 
         then:
         result.isEmpty()
@@ -94,9 +103,9 @@ class PriceConfigServiceTest extends TrainticketSpockTest {
                 PRICE_CONFIG_BASIC_RATE_TWO, PRICE_CONFIG_FIRST_CLASS_RATE_TWO)
 
         when:
-        def result = priceConfigService.getPriceConfigByRouteAndTrainType(
-                PRICE_CONFIG_ROUTE_AGGREGATE_ID, PRICE_CONFIG_TRAIN_TYPE_AGGREGATE_ID,
-                unitOfWorkService.createUnitOfWork("getPriceConfigByRouteAndTrainType"))
+        def result = priceConfigService.getPriceConfigByRouteAndTrainType(new GetPriceConfigByRouteAndTrainTypeCommand(
+                unitOfWorkService.createUnitOfWork("getPriceConfigByRouteAndTrainType"), ServiceMapping.PRICE_CONFIG.serviceName,
+                PRICE_CONFIG_ROUTE_AGGREGATE_ID, PRICE_CONFIG_TRAIN_TYPE_AGGREGATE_ID))
 
         then:
         result.aggregateId == priceConfigAggregateId
@@ -113,9 +122,9 @@ class PriceConfigServiceTest extends TrainticketSpockTest {
                 PRICE_CONFIG_BASIC_RATE, PRICE_CONFIG_FIRST_CLASS_RATE)
 
         when:
-        priceConfigService.getPriceConfigByRouteAndTrainType(
-                PRICE_CONFIG_ROUTE_AGGREGATE_ID, PRICE_CONFIG_TRAIN_TYPE_AGGREGATE_ID,
-                unitOfWorkService.createUnitOfWork("getPriceConfigByRouteAndTrainType"))
+        priceConfigService.getPriceConfigByRouteAndTrainType(new GetPriceConfigByRouteAndTrainTypeCommand(
+                unitOfWorkService.createUnitOfWork("getPriceConfigByRouteAndTrainType"), ServiceMapping.PRICE_CONFIG.serviceName,
+                PRICE_CONFIG_ROUTE_AGGREGATE_ID, PRICE_CONFIG_TRAIN_TYPE_AGGREGATE_ID))
 
         then:
         def ex = thrown(TrainticketException)
@@ -125,14 +134,15 @@ class PriceConfigServiceTest extends TrainticketSpockTest {
     def "createPriceConfig: persisted and readable through a fresh UnitOfWork"() {
         // Spec: plan.md §7 PriceConfig - CreatePriceConfig postconditions
         when:
-        def result = priceConfigService.createPriceConfig(
+        def result = priceConfigService.createPriceConfig(new CreatePriceConfigCommand(
+                unitOfWorkService.createUnitOfWork("createPriceConfig"), ServiceMapping.PRICE_CONFIG.serviceName,
                 new PriceConfigDto(PRICE_CONFIG_ROUTE_AGGREGATE_ID, PRICE_CONFIG_TRAIN_TYPE_AGGREGATE_ID,
-                        PRICE_CONFIG_BASIC_RATE, PRICE_CONFIG_FIRST_CLASS_RATE),
-                unitOfWorkService.createUnitOfWork("createPriceConfig"))
+                        PRICE_CONFIG_BASIC_RATE, PRICE_CONFIG_FIRST_CLASS_RATE)))
 
         then: 'read back through a second, fresh UnitOfWork'
-        def readBack = priceConfigService.getPriceConfigById(result.aggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = priceConfigService.getPriceConfigById(new GetPriceConfigByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.PRICE_CONFIG.serviceName,
+                result.aggregateId))
         readBack.routeAggregateId == PRICE_CONFIG_ROUTE_AGGREGATE_ID
         readBack.trainTypeAggregateId == PRICE_CONFIG_TRAIN_TYPE_AGGREGATE_ID
         readBack.basicPriceRate == PRICE_CONFIG_BASIC_RATE
@@ -146,10 +156,10 @@ class PriceConfigServiceTest extends TrainticketSpockTest {
         createPriceConfig(PRICE_CONFIG_ROUTE_AGGREGATE_ID, PRICE_CONFIG_TRAIN_TYPE_AGGREGATE_ID)
 
         when:
-        priceConfigService.createPriceConfig(
+        priceConfigService.createPriceConfig(new CreatePriceConfigCommand(
+                unitOfWorkService.createUnitOfWork("createPriceConfig"), ServiceMapping.PRICE_CONFIG.serviceName,
                 new PriceConfigDto(PRICE_CONFIG_ROUTE_AGGREGATE_ID, PRICE_CONFIG_TRAIN_TYPE_AGGREGATE_ID,
-                        PRICE_CONFIG_BASIC_RATE_TWO, PRICE_CONFIG_FIRST_CLASS_RATE_TWO),
-                unitOfWorkService.createUnitOfWork("createPriceConfig"))
+                        PRICE_CONFIG_BASIC_RATE_TWO, PRICE_CONFIG_FIRST_CLASS_RATE_TWO)))
 
         then:
         def ex = thrown(TrainticketException)
@@ -161,19 +171,21 @@ class PriceConfigServiceTest extends TrainticketSpockTest {
         given: 'the configuration covering the pair has been deleted'
         def deletedAggregateId = createPriceConfig(PRICE_CONFIG_ROUTE_AGGREGATE_ID,
                 PRICE_CONFIG_TRAIN_TYPE_AGGREGATE_ID)
-        priceConfigService.deletePriceConfig(deletedAggregateId,
-                unitOfWorkService.createUnitOfWork("deletePriceConfig"))
+        priceConfigService.deletePriceConfig(new DeletePriceConfigCommand(
+                unitOfWorkService.createUnitOfWork("deletePriceConfig"), ServiceMapping.PRICE_CONFIG.serviceName,
+                deletedAggregateId))
 
         when:
-        def result = priceConfigService.createPriceConfig(
+        def result = priceConfigService.createPriceConfig(new CreatePriceConfigCommand(
+                unitOfWorkService.createUnitOfWork("createPriceConfig"), ServiceMapping.PRICE_CONFIG.serviceName,
                 new PriceConfigDto(PRICE_CONFIG_ROUTE_AGGREGATE_ID, PRICE_CONFIG_TRAIN_TYPE_AGGREGATE_ID,
-                        PRICE_CONFIG_BASIC_RATE_TWO, PRICE_CONFIG_FIRST_CLASS_RATE_TWO),
-                unitOfWorkService.createUnitOfWork("createPriceConfig"))
+                        PRICE_CONFIG_BASIC_RATE_TWO, PRICE_CONFIG_FIRST_CLASS_RATE_TWO)))
 
         then: 'the freed pair is accepted'
         notThrown(TrainticketException)
-        priceConfigService.getPriceConfigById(result.aggregateId,
-                unitOfWorkService.createUnitOfWork("check")).basicPriceRate == PRICE_CONFIG_BASIC_RATE_TWO
+        priceConfigService.getPriceConfigById(new GetPriceConfigByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.PRICE_CONFIG.serviceName,
+                result.aggregateId)).basicPriceRate == PRICE_CONFIG_BASIC_RATE_TWO
     }
 
     def "createPriceConfig: the same route is configurable for a second train type"() {
@@ -182,15 +194,16 @@ class PriceConfigServiceTest extends TrainticketSpockTest {
         createPriceConfig(PRICE_CONFIG_ROUTE_AGGREGATE_ID, PRICE_CONFIG_TRAIN_TYPE_AGGREGATE_ID)
 
         when:
-        def result = priceConfigService.createPriceConfig(
+        def result = priceConfigService.createPriceConfig(new CreatePriceConfigCommand(
+                unitOfWorkService.createUnitOfWork("createPriceConfig"), ServiceMapping.PRICE_CONFIG.serviceName,
                 new PriceConfigDto(PRICE_CONFIG_ROUTE_AGGREGATE_ID, PRICE_CONFIG_TRAIN_TYPE_AGGREGATE_ID_TWO,
-                        PRICE_CONFIG_BASIC_RATE_TWO, PRICE_CONFIG_FIRST_CLASS_RATE_TWO),
-                unitOfWorkService.createUnitOfWork("createPriceConfig"))
+                        PRICE_CONFIG_BASIC_RATE_TWO, PRICE_CONFIG_FIRST_CLASS_RATE_TWO)))
 
         then:
         notThrown(TrainticketException)
-        priceConfigService.getPriceConfigById(result.aggregateId,
-                unitOfWorkService.createUnitOfWork("check")).trainTypeAggregateId == PRICE_CONFIG_TRAIN_TYPE_AGGREGATE_ID_TWO
+        priceConfigService.getPriceConfigById(new GetPriceConfigByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.PRICE_CONFIG.serviceName,
+                result.aggregateId)).trainTypeAggregateId == PRICE_CONFIG_TRAIN_TYPE_AGGREGATE_ID_TWO
     }
 
     def "updatePriceConfig: new rates persisted and readable through a fresh UnitOfWork"() {
@@ -199,14 +212,16 @@ class PriceConfigServiceTest extends TrainticketSpockTest {
         def priceConfigAggregateId = createPriceConfig()
 
         when:
-        priceConfigService.updatePriceConfig(priceConfigAggregateId,
+        priceConfigService.updatePriceConfig(new UpdatePriceConfigCommand(
+                unitOfWorkService.createUnitOfWork("updatePriceConfig"), ServiceMapping.PRICE_CONFIG.serviceName,
+                priceConfigAggregateId,
                 new PriceConfigDto(PRICE_CONFIG_ROUTE_AGGREGATE_ID, PRICE_CONFIG_TRAIN_TYPE_AGGREGATE_ID,
-                        PRICE_CONFIG_BASIC_RATE_TWO, PRICE_CONFIG_FIRST_CLASS_RATE_TWO),
-                unitOfWorkService.createUnitOfWork("updatePriceConfig"))
+                        PRICE_CONFIG_BASIC_RATE_TWO, PRICE_CONFIG_FIRST_CLASS_RATE_TWO)))
 
         then: 'read back through a second, fresh UnitOfWork'
-        def readBack = priceConfigService.getPriceConfigById(priceConfigAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = priceConfigService.getPriceConfigById(new GetPriceConfigByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.PRICE_CONFIG.serviceName,
+                priceConfigAggregateId))
         readBack.basicPriceRate == PRICE_CONFIG_BASIC_RATE_TWO
         readBack.firstClassPriceRate == PRICE_CONFIG_FIRST_CLASS_RATE_TWO
         readBack.routeAggregateId == PRICE_CONFIG_ROUTE_AGGREGATE_ID
@@ -216,10 +231,11 @@ class PriceConfigServiceTest extends TrainticketSpockTest {
     def "updatePriceConfig: unknown aggregate id"() {
         // Spec: plan.md §7 PriceConfig - UpdatePriceConfig; Path A (aggregateLoadAndRegisterRead)
         when:
-        priceConfigService.updatePriceConfig(NONEXISTENT_AGGREGATE_ID,
+        priceConfigService.updatePriceConfig(new UpdatePriceConfigCommand(
+                unitOfWorkService.createUnitOfWork("updatePriceConfig"), ServiceMapping.PRICE_CONFIG.serviceName,
+                NONEXISTENT_AGGREGATE_ID,
                 new PriceConfigDto(PRICE_CONFIG_ROUTE_AGGREGATE_ID, PRICE_CONFIG_TRAIN_TYPE_AGGREGATE_ID,
-                        PRICE_CONFIG_BASIC_RATE_TWO, PRICE_CONFIG_FIRST_CLASS_RATE_TWO),
-                unitOfWorkService.createUnitOfWork("updatePriceConfig"))
+                        PRICE_CONFIG_BASIC_RATE_TWO, PRICE_CONFIG_FIRST_CLASS_RATE_TWO)))
 
         then:
         thrown(SimulatorException)
@@ -231,12 +247,14 @@ class PriceConfigServiceTest extends TrainticketSpockTest {
         def priceConfigAggregateId = createPriceConfig()
 
         when:
-        priceConfigService.deletePriceConfig(priceConfigAggregateId,
-                unitOfWorkService.createUnitOfWork("deletePriceConfig"))
+        priceConfigService.deletePriceConfig(new DeletePriceConfigCommand(
+                unitOfWorkService.createUnitOfWork("deletePriceConfig"), ServiceMapping.PRICE_CONFIG.serviceName,
+                priceConfigAggregateId))
 
         and: 'read back through a second, fresh UnitOfWork'
-        priceConfigService.getPriceConfigById(priceConfigAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        priceConfigService.getPriceConfigById(new GetPriceConfigByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.PRICE_CONFIG.serviceName,
+                priceConfigAggregateId))
 
         then:
         thrown(SimulatorException)
@@ -245,8 +263,9 @@ class PriceConfigServiceTest extends TrainticketSpockTest {
     def "deletePriceConfig: unknown aggregate id"() {
         // Spec: plan.md §7 PriceConfig - DeletePriceConfig; Path A (aggregateLoadAndRegisterRead)
         when:
-        priceConfigService.deletePriceConfig(NONEXISTENT_AGGREGATE_ID,
-                unitOfWorkService.createUnitOfWork("deletePriceConfig"))
+        priceConfigService.deletePriceConfig(new DeletePriceConfigCommand(
+                unitOfWorkService.createUnitOfWork("deletePriceConfig"), ServiceMapping.PRICE_CONFIG.serviceName,
+                NONEXISTENT_AGGREGATE_ID))
 
         then:
         thrown(SimulatorException)

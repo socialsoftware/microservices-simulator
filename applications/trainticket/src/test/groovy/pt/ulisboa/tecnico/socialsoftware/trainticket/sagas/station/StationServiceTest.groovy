@@ -6,7 +6,13 @@ import org.springframework.context.annotation.Import
 import org.springframework.transaction.annotation.Transactional
 import pt.ulisboa.tecnico.socialsoftware.ms.exception.SimulatorException
 import pt.ulisboa.tecnico.socialsoftware.trainticket.BeanConfigurationSagas
+import pt.ulisboa.tecnico.socialsoftware.trainticket.ServiceMapping
 import pt.ulisboa.tecnico.socialsoftware.trainticket.TrainticketSpockTest
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.station.CreateStationCommand
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.station.DeleteStationCommand
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.station.GetStationByIdCommand
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.station.GetStationsCommand
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.station.UpdateStationCommand
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.exception.TrainticketException
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.station.aggregate.StationDto
 
@@ -23,8 +29,8 @@ class StationServiceTest extends TrainticketSpockTest {
         def stationAggregateId = createStation(STATION_NAME, STATION_STAY_TIME)
 
         when:
-        def result = stationService.getStationById(stationAggregateId,
-                unitOfWorkService.createUnitOfWork("getStationById"))
+        def result = stationService.getStationById(new GetStationByIdCommand(
+                unitOfWorkService.createUnitOfWork("getStationById"), ServiceMapping.STATION.serviceName, stationAggregateId))
 
         then:
         result.aggregateId == stationAggregateId
@@ -36,8 +42,8 @@ class StationServiceTest extends TrainticketSpockTest {
     def "getStationById: unknown aggregate id"() {
         // Spec: plan.md §1 Station - GetStationById; Path A (aggregateLoadAndRegisterRead)
         when:
-        stationService.getStationById(NONEXISTENT_AGGREGATE_ID,
-                unitOfWorkService.createUnitOfWork("getStationById"))
+        stationService.getStationById(new GetStationByIdCommand(
+                unitOfWorkService.createUnitOfWork("getStationById"), ServiceMapping.STATION.serviceName, NONEXISTENT_AGGREGATE_ID))
 
         then:
         thrown(SimulatorException)
@@ -50,7 +56,8 @@ class StationServiceTest extends TrainticketSpockTest {
         def secondAggregateId = createStation(STATION_NAME_TWO, STATION_STAY_TIME_TWO)
 
         when:
-        def result = stationService.getStations(unitOfWorkService.createUnitOfWork("getStations"))
+        def result = stationService.getStations(new GetStationsCommand(
+                unitOfWorkService.createUnitOfWork("getStations"), ServiceMapping.STATION.serviceName))
 
         then:
         result.size() == 2
@@ -65,7 +72,8 @@ class StationServiceTest extends TrainticketSpockTest {
     def "getStations: returns an empty list when no station exists"() {
         // Spec: plan.md §1 Station - GetStations
         when:
-        def result = stationService.getStations(unitOfWorkService.createUnitOfWork("getStations"))
+        def result = stationService.getStations(new GetStationsCommand(
+                unitOfWorkService.createUnitOfWork("getStations"), ServiceMapping.STATION.serviceName))
 
         then:
         result.isEmpty()
@@ -77,13 +85,13 @@ class StationServiceTest extends TrainticketSpockTest {
         def stationDto = new StationDto(STATION_NAME, STATION_STAY_TIME)
 
         when:
-        def result = stationService.createStation(stationDto,
-                unitOfWorkService.createUnitOfWork("createStation"))
+        def result = stationService.createStation(new CreateStationCommand(
+                unitOfWorkService.createUnitOfWork("createStation"), ServiceMapping.STATION.serviceName, stationDto))
 
         then: 'read back through a second, fresh UnitOfWork'
         result.aggregateId != null
-        def readBack = stationService.getStationById(result.aggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = stationService.getStationById(new GetStationByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.STATION.serviceName, result.aggregateId))
         readBack.name == STATION_NAME
         readBack.stayTime == STATION_STAY_TIME
         readBack.isActive()
@@ -95,8 +103,8 @@ class StationServiceTest extends TrainticketSpockTest {
         createStation(STATION_NAME, STATION_STAY_TIME)
 
         when:
-        stationService.createStation(new StationDto(STATION_NAME, STATION_STAY_TIME_TWO),
-                unitOfWorkService.createUnitOfWork("createStation"))
+        stationService.createStation(new CreateStationCommand(unitOfWorkService.createUnitOfWork("createStation"),
+                ServiceMapping.STATION.serviceName, new StationDto(STATION_NAME, STATION_STAY_TIME_TWO)))
 
         then:
         def ex = thrown(TrainticketException)
@@ -107,17 +115,17 @@ class StationServiceTest extends TrainticketSpockTest {
         // Spec: plan.md §1 Station - rule UNIQUE_STATION_NAME constrains active stations only
         given:
         def deletedAggregateId = createStation(STATION_NAME, STATION_STAY_TIME)
-        stationService.deleteStation(deletedAggregateId,
-                unitOfWorkService.createUnitOfWork("deleteStation"))
+        stationService.deleteStation(new DeleteStationCommand(
+                unitOfWorkService.createUnitOfWork("deleteStation"), ServiceMapping.STATION.serviceName, deletedAggregateId))
 
         when:
-        def result = stationService.createStation(new StationDto(STATION_NAME, STATION_STAY_TIME_TWO),
-                unitOfWorkService.createUnitOfWork("createStation"))
+        def result = stationService.createStation(new CreateStationCommand(unitOfWorkService.createUnitOfWork("createStation"),
+                ServiceMapping.STATION.serviceName, new StationDto(STATION_NAME, STATION_STAY_TIME_TWO)))
 
         then:
         result.aggregateId != deletedAggregateId
-        def readBack = stationService.getStationById(result.aggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = stationService.getStationById(new GetStationByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.STATION.serviceName, result.aggregateId))
         readBack.name == STATION_NAME
         readBack.stayTime == STATION_STAY_TIME_TWO
     }
@@ -128,13 +136,13 @@ class StationServiceTest extends TrainticketSpockTest {
         def stationAggregateId = createStation(STATION_NAME, STATION_STAY_TIME)
 
         when:
-        stationService.updateStation(stationAggregateId,
-                new StationDto(STATION_NAME_TWO, STATION_STAY_TIME_TWO),
-                unitOfWorkService.createUnitOfWork("updateStation"))
+        stationService.updateStation(new UpdateStationCommand(unitOfWorkService.createUnitOfWork("updateStation"),
+                ServiceMapping.STATION.serviceName, stationAggregateId,
+                new StationDto(STATION_NAME_TWO, STATION_STAY_TIME_TWO)))
 
         then: 'read back through a second, fresh UnitOfWork'
-        def readBack = stationService.getStationById(stationAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = stationService.getStationById(new GetStationByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.STATION.serviceName, stationAggregateId))
         readBack.name == STATION_NAME_TWO
         readBack.stayTime == STATION_STAY_TIME_TWO
     }
@@ -145,14 +153,14 @@ class StationServiceTest extends TrainticketSpockTest {
         def stationAggregateId = createStation(STATION_NAME, STATION_STAY_TIME)
 
         when:
-        stationService.updateStation(stationAggregateId,
-                new StationDto(STATION_NAME, STATION_STAY_TIME_TWO),
-                unitOfWorkService.createUnitOfWork("updateStation"))
+        stationService.updateStation(new UpdateStationCommand(unitOfWorkService.createUnitOfWork("updateStation"),
+                ServiceMapping.STATION.serviceName, stationAggregateId,
+                new StationDto(STATION_NAME, STATION_STAY_TIME_TWO)))
 
         then:
         notThrown(TrainticketException)
-        def readBack = stationService.getStationById(stationAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = stationService.getStationById(new GetStationByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.STATION.serviceName, stationAggregateId))
         readBack.name == STATION_NAME
         readBack.stayTime == STATION_STAY_TIME_TWO
     }
@@ -164,9 +172,9 @@ class StationServiceTest extends TrainticketSpockTest {
         def stationAggregateId = createStation(STATION_NAME_TWO, STATION_STAY_TIME_TWO)
 
         when:
-        stationService.updateStation(stationAggregateId,
-                new StationDto(STATION_NAME, STATION_STAY_TIME_TWO),
-                unitOfWorkService.createUnitOfWork("updateStation"))
+        stationService.updateStation(new UpdateStationCommand(unitOfWorkService.createUnitOfWork("updateStation"),
+                ServiceMapping.STATION.serviceName, stationAggregateId,
+                new StationDto(STATION_NAME, STATION_STAY_TIME_TWO)))
 
         then:
         def ex = thrown(TrainticketException)
@@ -176,9 +184,9 @@ class StationServiceTest extends TrainticketSpockTest {
     def "updateStation: unknown aggregate id"() {
         // Spec: plan.md §1 Station - UpdateStation; Path A (aggregateLoadAndRegisterRead)
         when:
-        stationService.updateStation(NONEXISTENT_AGGREGATE_ID,
-                new StationDto(STATION_NAME, STATION_STAY_TIME),
-                unitOfWorkService.createUnitOfWork("updateStation"))
+        stationService.updateStation(new UpdateStationCommand(unitOfWorkService.createUnitOfWork("updateStation"),
+                ServiceMapping.STATION.serviceName, NONEXISTENT_AGGREGATE_ID,
+                new StationDto(STATION_NAME, STATION_STAY_TIME)))
 
         then:
         thrown(SimulatorException)
@@ -191,11 +199,12 @@ class StationServiceTest extends TrainticketSpockTest {
         def survivorAggregateId = createStation(STATION_NAME_TWO, STATION_STAY_TIME_TWO)
 
         when:
-        stationService.deleteStation(stationAggregateId,
-                unitOfWorkService.createUnitOfWork("deleteStation"))
+        stationService.deleteStation(new DeleteStationCommand(
+                unitOfWorkService.createUnitOfWork("deleteStation"), ServiceMapping.STATION.serviceName, stationAggregateId))
 
         then: 'read back through a second, fresh UnitOfWork'
-        def remaining = stationService.getStations(unitOfWorkService.createUnitOfWork("check"))
+        def remaining = stationService.getStations(new GetStationsCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.STATION.serviceName))
         remaining.collect { it.aggregateId } == [survivorAggregateId]
     }
 
@@ -205,12 +214,12 @@ class StationServiceTest extends TrainticketSpockTest {
         def stationAggregateId = createStation(STATION_NAME, STATION_STAY_TIME)
 
         when:
-        stationService.deleteStation(stationAggregateId,
-                unitOfWorkService.createUnitOfWork("deleteStation"))
+        stationService.deleteStation(new DeleteStationCommand(
+                unitOfWorkService.createUnitOfWork("deleteStation"), ServiceMapping.STATION.serviceName, stationAggregateId))
 
         and:
-        stationService.getStationById(stationAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        stationService.getStationById(new GetStationByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.STATION.serviceName, stationAggregateId))
 
         then:
         thrown(SimulatorException)
@@ -219,8 +228,8 @@ class StationServiceTest extends TrainticketSpockTest {
     def "deleteStation: unknown aggregate id"() {
         // Spec: plan.md §1 Station - DeleteStation; Path A (aggregateLoadAndRegisterRead)
         when:
-        stationService.deleteStation(NONEXISTENT_AGGREGATE_ID,
-                unitOfWorkService.createUnitOfWork("deleteStation"))
+        stationService.deleteStation(new DeleteStationCommand(
+                unitOfWorkService.createUnitOfWork("deleteStation"), ServiceMapping.STATION.serviceName, NONEXISTENT_AGGREGATE_ID))
 
         then:
         thrown(SimulatorException)

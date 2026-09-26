@@ -6,7 +6,13 @@ import org.springframework.context.annotation.Import
 import org.springframework.transaction.annotation.Transactional
 import pt.ulisboa.tecnico.socialsoftware.ms.exception.SimulatorException
 import pt.ulisboa.tecnico.socialsoftware.trainticket.BeanConfigurationSagas
+import pt.ulisboa.tecnico.socialsoftware.trainticket.ServiceMapping
 import pt.ulisboa.tecnico.socialsoftware.trainticket.TrainticketSpockTest
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.contacts.CreateContactsCommand
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.contacts.DeleteContactsCommand
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.contacts.GetContactsByAccountCommand
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.contacts.GetContactsByIdCommand
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.contacts.UpdateContactsCommand
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.contacts.aggregate.ContactsDto
 
 @DataJpaTest
@@ -20,8 +26,8 @@ class ContactsServiceTest extends TrainticketSpockTest {
         def contactsAggregateId = createContacts()
 
         when:
-        def result = contactsService.getContactsById(contactsAggregateId,
-                unitOfWorkService.createUnitOfWork("getContactsById"))
+        def result = contactsService.getContactsById(new GetContactsByIdCommand(
+                unitOfWorkService.createUnitOfWork("getContactsById"), ServiceMapping.CONTACTS.serviceName, contactsAggregateId))
 
         then:
         result.aggregateId == contactsAggregateId
@@ -36,8 +42,8 @@ class ContactsServiceTest extends TrainticketSpockTest {
     def "getContactsById: unknown aggregate id"() {
         // Spec: plan.md §5 Contacts - GetContactsById; Path A (aggregateLoadAndRegisterRead)
         when:
-        contactsService.getContactsById(NONEXISTENT_AGGREGATE_ID,
-                unitOfWorkService.createUnitOfWork("getContactsById"))
+        contactsService.getContactsById(new GetContactsByIdCommand(
+                unitOfWorkService.createUnitOfWork("getContactsById"), ServiceMapping.CONTACTS.serviceName, NONEXISTENT_AGGREGATE_ID))
 
         then:
         thrown(SimulatorException)
@@ -51,8 +57,8 @@ class ContactsServiceTest extends TrainticketSpockTest {
         createContacts(CONTACTS_USER_AGGREGATE_ID_TWO, CONTACTS_NAME)
 
         when:
-        def result = contactsService.getContactsByAccount(CONTACTS_USER_AGGREGATE_ID,
-                unitOfWorkService.createUnitOfWork("getContactsByAccount"))
+        def result = contactsService.getContactsByAccount(new GetContactsByAccountCommand(
+                unitOfWorkService.createUnitOfWork("getContactsByAccount"), ServiceMapping.CONTACTS.serviceName, CONTACTS_USER_AGGREGATE_ID))
 
         then:
         result.collect { it.aggregateId }.toSet() == [firstAggregateId, secondAggregateId].toSet()
@@ -68,8 +74,8 @@ class ContactsServiceTest extends TrainticketSpockTest {
         createContacts(CONTACTS_USER_AGGREGATE_ID, CONTACTS_NAME)
 
         when:
-        def result = contactsService.getContactsByAccount(CONTACTS_USER_AGGREGATE_ID_TWO,
-                unitOfWorkService.createUnitOfWork("getContactsByAccount"))
+        def result = contactsService.getContactsByAccount(new GetContactsByAccountCommand(
+                unitOfWorkService.createUnitOfWork("getContactsByAccount"), ServiceMapping.CONTACTS.serviceName, CONTACTS_USER_AGGREGATE_ID_TWO))
 
         then:
         result.isEmpty()
@@ -82,13 +88,13 @@ class ContactsServiceTest extends TrainticketSpockTest {
                 CONTACTS_DOCUMENT_TYPE, CONTACTS_DOCUMENT_NUMBER, CONTACTS_PHONE_NUMBER)
 
         when:
-        def result = contactsService.createContacts(contactsDto,
-                unitOfWorkService.createUnitOfWork("createContacts"))
+        def result = contactsService.createContacts(new CreateContactsCommand(
+                unitOfWorkService.createUnitOfWork("createContacts"), ServiceMapping.CONTACTS.serviceName, contactsDto))
 
         then: 'read back through a second, fresh UnitOfWork'
         result.aggregateId != null
-        def readBack = contactsService.getContactsById(result.aggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = contactsService.getContactsById(new GetContactsByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.CONTACTS.serviceName, result.aggregateId))
         readBack.userAggregateId == CONTACTS_USER_AGGREGATE_ID
         readBack.name == CONTACTS_NAME
         readBack.documentType == CONTACTS_DOCUMENT_TYPE
@@ -104,12 +110,12 @@ class ContactsServiceTest extends TrainticketSpockTest {
                 CONTACTS_DOCUMENT_TYPE, CONTACTS_DOCUMENT_NUMBER, CONTACTS_PHONE_NUMBER)
 
         when:
-        def result = contactsService.createContacts(contactsDto,
-                unitOfWorkService.createUnitOfWork("createContacts"))
+        def result = contactsService.createContacts(new CreateContactsCommand(
+                unitOfWorkService.createUnitOfWork("createContacts"), ServiceMapping.CONTACTS.serviceName, contactsDto))
 
         then:
-        def readBack = contactsService.getContactsById(result.aggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = contactsService.getContactsById(new GetContactsByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.CONTACTS.serviceName, result.aggregateId))
         readBack.userAggregateId == NONEXISTENT_AGGREGATE_ID
     }
 
@@ -119,14 +125,14 @@ class ContactsServiceTest extends TrainticketSpockTest {
         def contactsAggregateId = createContacts()
 
         when:
-        contactsService.updateContacts(contactsAggregateId,
+        contactsService.updateContacts(new UpdateContactsCommand(unitOfWorkService.createUnitOfWork("updateContacts"),
+                ServiceMapping.CONTACTS.serviceName, contactsAggregateId,
                 new ContactsDto(CONTACTS_USER_AGGREGATE_ID_TWO, CONTACTS_NAME_TWO,
-                        CONTACTS_DOCUMENT_TYPE_TWO, CONTACTS_DOCUMENT_NUMBER_TWO, CONTACTS_PHONE_NUMBER_TWO),
-                unitOfWorkService.createUnitOfWork("updateContacts"))
+                        CONTACTS_DOCUMENT_TYPE_TWO, CONTACTS_DOCUMENT_NUMBER_TWO, CONTACTS_PHONE_NUMBER_TWO)))
 
         then: 'read back through a second, fresh UnitOfWork'
-        def readBack = contactsService.getContactsById(contactsAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = contactsService.getContactsById(new GetContactsByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.CONTACTS.serviceName, contactsAggregateId))
         readBack.name == CONTACTS_NAME_TWO
         readBack.documentType == CONTACTS_DOCUMENT_TYPE_TWO
         readBack.documentNumber == CONTACTS_DOCUMENT_NUMBER_TWO
@@ -137,10 +143,10 @@ class ContactsServiceTest extends TrainticketSpockTest {
     def "updateContacts: unknown aggregate id"() {
         // Spec: plan.md §5 Contacts - UpdateContacts; Path A (aggregateLoadAndRegisterRead)
         when:
-        contactsService.updateContacts(NONEXISTENT_AGGREGATE_ID,
+        contactsService.updateContacts(new UpdateContactsCommand(unitOfWorkService.createUnitOfWork("updateContacts"),
+                ServiceMapping.CONTACTS.serviceName, NONEXISTENT_AGGREGATE_ID,
                 new ContactsDto(CONTACTS_USER_AGGREGATE_ID, CONTACTS_NAME_TWO,
-                        CONTACTS_DOCUMENT_TYPE_TWO, CONTACTS_DOCUMENT_NUMBER_TWO, CONTACTS_PHONE_NUMBER_TWO),
-                unitOfWorkService.createUnitOfWork("updateContacts"))
+                        CONTACTS_DOCUMENT_TYPE_TWO, CONTACTS_DOCUMENT_NUMBER_TWO, CONTACTS_PHONE_NUMBER_TWO)))
 
         then:
         thrown(SimulatorException)
@@ -152,12 +158,12 @@ class ContactsServiceTest extends TrainticketSpockTest {
         def contactsAggregateId = createContacts()
 
         when:
-        contactsService.deleteContacts(contactsAggregateId,
-                unitOfWorkService.createUnitOfWork("deleteContacts"))
+        contactsService.deleteContacts(new DeleteContactsCommand(
+                unitOfWorkService.createUnitOfWork("deleteContacts"), ServiceMapping.CONTACTS.serviceName, contactsAggregateId))
 
         and: 'read back through a second, fresh UnitOfWork'
-        contactsService.getContactsById(contactsAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        contactsService.getContactsById(new GetContactsByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.CONTACTS.serviceName, contactsAggregateId))
 
         then: 'DELETED aggregate is not loadable'
         thrown(SimulatorException)
@@ -170,20 +176,20 @@ class ContactsServiceTest extends TrainticketSpockTest {
         def survivingAggregateId = createContacts(CONTACTS_USER_AGGREGATE_ID, CONTACTS_NAME_TWO)
 
         when:
-        contactsService.deleteContacts(deletedAggregateId,
-                unitOfWorkService.createUnitOfWork("deleteContacts"))
+        contactsService.deleteContacts(new DeleteContactsCommand(
+                unitOfWorkService.createUnitOfWork("deleteContacts"), ServiceMapping.CONTACTS.serviceName, deletedAggregateId))
 
         then:
-        def remaining = contactsService.getContactsByAccount(CONTACTS_USER_AGGREGATE_ID,
-                unitOfWorkService.createUnitOfWork("check"))
+        def remaining = contactsService.getContactsByAccount(new GetContactsByAccountCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.CONTACTS.serviceName, CONTACTS_USER_AGGREGATE_ID))
         remaining.collect { it.aggregateId } == [survivingAggregateId]
     }
 
     def "deleteContacts: unknown aggregate id"() {
         // Spec: plan.md §5 Contacts - DeleteContacts; Path A (aggregateLoadAndRegisterRead)
         when:
-        contactsService.deleteContacts(NONEXISTENT_AGGREGATE_ID,
-                unitOfWorkService.createUnitOfWork("deleteContacts"))
+        contactsService.deleteContacts(new DeleteContactsCommand(
+                unitOfWorkService.createUnitOfWork("deleteContacts"), ServiceMapping.CONTACTS.serviceName, NONEXISTENT_AGGREGATE_ID))
 
         then:
         thrown(SimulatorException)

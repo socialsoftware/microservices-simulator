@@ -6,7 +6,14 @@ import org.springframework.context.annotation.Import
 import org.springframework.transaction.annotation.Transactional
 import pt.ulisboa.tecnico.socialsoftware.ms.exception.SimulatorException
 import pt.ulisboa.tecnico.socialsoftware.trainticket.BeanConfigurationSagas
+import pt.ulisboa.tecnico.socialsoftware.trainticket.ServiceMapping
 import pt.ulisboa.tecnico.socialsoftware.trainticket.TrainticketSpockTest
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.route.CreateRouteCommand
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.route.DeleteRouteCommand
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.route.GetRouteByIdCommand
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.route.GetRoutesByStationCommand
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.route.GetRoutesCommand
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.route.UpdateRouteCommand
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.route.aggregate.RouteDto
 
 @DataJpaTest
@@ -28,8 +35,8 @@ class RouteServiceTest extends TrainticketSpockTest {
                 ]))
 
         when:
-        def result = routeService.getRouteById(routeAggregateId,
-                unitOfWorkService.createUnitOfWork("getRouteById"))
+        def result = routeService.getRouteById(new GetRouteByIdCommand(
+                unitOfWorkService.createUnitOfWork("getRouteById"), ServiceMapping.ROUTE.serviceName, routeAggregateId))
 
         then:
         result.aggregateId == routeAggregateId
@@ -51,8 +58,8 @@ class RouteServiceTest extends TrainticketSpockTest {
     def "getRouteById: unknown aggregate id"() {
         // Spec: plan.md §4 Route - GetRouteById; Path A (aggregateLoadAndRegisterRead)
         when:
-        routeService.getRouteById(NONEXISTENT_AGGREGATE_ID,
-                unitOfWorkService.createUnitOfWork("getRouteById"))
+        routeService.getRouteById(new GetRouteByIdCommand(
+                unitOfWorkService.createUnitOfWork("getRouteById"), ServiceMapping.ROUTE.serviceName, NONEXISTENT_AGGREGATE_ID))
 
         then:
         thrown(SimulatorException)
@@ -65,7 +72,8 @@ class RouteServiceTest extends TrainticketSpockTest {
         def secondAggregateId = createRoute(ROUTE_MIDDLE_STATION_NAME, ROUTE_OTHER_STATION_NAME)
 
         when:
-        def result = routeService.getRoutes(unitOfWorkService.createUnitOfWork("getRoutes"))
+        def result = routeService.getRoutes(new GetRoutesCommand(
+                unitOfWorkService.createUnitOfWork("getRoutes"), ServiceMapping.ROUTE.serviceName))
 
         then:
         result.size() == 2
@@ -82,7 +90,8 @@ class RouteServiceTest extends TrainticketSpockTest {
     def "getRoutes: returns an empty list when no route exists"() {
         // Spec: plan.md §4 Route - GetRoutes
         when:
-        def result = routeService.getRoutes(unitOfWorkService.createUnitOfWork("getRoutes"))
+        def result = routeService.getRoutes(new GetRoutesCommand(
+                unitOfWorkService.createUnitOfWork("getRoutes"), ServiceMapping.ROUTE.serviceName))
 
         then:
         result.isEmpty()
@@ -108,10 +117,10 @@ class RouteServiceTest extends TrainticketSpockTest {
                 ]))
 
         when:
-        def viaMiddle = routeService.getRoutesByStation(middleStationAggregateId,
-                unitOfWorkService.createUnitOfWork("getRoutesByStation"))
-        def viaShared = routeService.getRoutesByStation(sharedStationAggregateId,
-                unitOfWorkService.createUnitOfWork("getRoutesByStation"))
+        def viaMiddle = routeService.getRoutesByStation(new GetRoutesByStationCommand(
+                unitOfWorkService.createUnitOfWork("getRoutesByStation"), ServiceMapping.ROUTE.serviceName, middleStationAggregateId))
+        def viaShared = routeService.getRoutesByStation(new GetRoutesByStationCommand(
+                unitOfWorkService.createUnitOfWork("getRoutesByStation"), ServiceMapping.ROUTE.serviceName, sharedStationAggregateId))
 
         then:
         viaMiddle.collect { it.aggregateId } == [routeThroughMiddle]
@@ -125,8 +134,8 @@ class RouteServiceTest extends TrainticketSpockTest {
         def unusedStationAggregateId = createStation(ROUTE_OTHER_STATION_NAME, STATION_STAY_TIME)
 
         when:
-        def result = routeService.getRoutesByStation(unusedStationAggregateId,
-                unitOfWorkService.createUnitOfWork("getRoutesByStation"))
+        def result = routeService.getRoutesByStation(new GetRoutesByStationCommand(
+                unitOfWorkService.createUnitOfWork("getRoutesByStation"), ServiceMapping.ROUTE.serviceName, unusedStationAggregateId))
 
         then:
         result.isEmpty()
@@ -145,13 +154,13 @@ class RouteServiceTest extends TrainticketSpockTest {
         ])
 
         when:
-        def created = routeService.createRoute(
-                new RouteDto(ROUTE_START_STATION_NAME, ROUTE_END_STATION_NAME, routeStations),
-                unitOfWorkService.createUnitOfWork("createRoute"))
+        def created = routeService.createRoute(new CreateRouteCommand(
+                unitOfWorkService.createUnitOfWork("createRoute"), ServiceMapping.ROUTE.serviceName,
+                new RouteDto(ROUTE_START_STATION_NAME, ROUTE_END_STATION_NAME, routeStations)))
 
         then: 'read back through a second, fresh UnitOfWork'
-        def readBack = routeService.getRouteById(created.aggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = routeService.getRouteById(new GetRouteByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.ROUTE.serviceName, created.aggregateId))
         readBack.startStationName == ROUTE_START_STATION_NAME
         readBack.endStationName == ROUTE_END_STATION_NAME
         readBack.isActive()
@@ -187,13 +196,13 @@ class RouteServiceTest extends TrainticketSpockTest {
         ])
 
         when:
-        routeService.updateRoute(routeAggregateId,
-                new RouteDto(ROUTE_START_STATION_NAME, ROUTE_OTHER_STATION_NAME, replacement),
-                unitOfWorkService.createUnitOfWork("updateRoute"))
+        routeService.updateRoute(new UpdateRouteCommand(
+                unitOfWorkService.createUnitOfWork("updateRoute"), ServiceMapping.ROUTE.serviceName, routeAggregateId,
+                new RouteDto(ROUTE_START_STATION_NAME, ROUTE_OTHER_STATION_NAME, replacement)))
 
         then: 'read back through a second, fresh UnitOfWork'
-        def readBack = routeService.getRouteById(routeAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = routeService.getRouteById(new GetRouteByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.ROUTE.serviceName, routeAggregateId))
         readBack.startStationName == ROUTE_START_STATION_NAME
         readBack.endStationName == ROUTE_OTHER_STATION_NAME
 
@@ -208,10 +217,10 @@ class RouteServiceTest extends TrainticketSpockTest {
     def "updateRoute: unknown aggregate id"() {
         // Spec: plan.md §4 Route - UpdateRoute; Path A (aggregateLoadAndRegisterRead)
         when:
-        routeService.updateRoute(NONEXISTENT_AGGREGATE_ID,
+        routeService.updateRoute(new UpdateRouteCommand(
+                unitOfWorkService.createUnitOfWork("updateRoute"), ServiceMapping.ROUTE.serviceName, NONEXISTENT_AGGREGATE_ID,
                 new RouteDto(ROUTE_START_STATION_NAME, ROUTE_END_STATION_NAME,
-                        twoStationRoute(ROUTE_START_STATION_NAME, ROUTE_END_STATION_NAME)),
-                unitOfWorkService.createUnitOfWork("updateRoute"))
+                        twoStationRoute(ROUTE_START_STATION_NAME, ROUTE_END_STATION_NAME))))
 
         then:
         thrown(SimulatorException)
@@ -223,10 +232,12 @@ class RouteServiceTest extends TrainticketSpockTest {
         def routeAggregateId = createRoute(ROUTE_START_STATION_NAME, ROUTE_END_STATION_NAME)
 
         when:
-        routeService.deleteRoute(routeAggregateId, unitOfWorkService.createUnitOfWork("deleteRoute"))
+        routeService.deleteRoute(new DeleteRouteCommand(
+                unitOfWorkService.createUnitOfWork("deleteRoute"), ServiceMapping.ROUTE.serviceName, routeAggregateId))
 
         and: 'read back through a second, fresh UnitOfWork'
-        routeService.getRouteById(routeAggregateId, unitOfWorkService.createUnitOfWork("check"))
+        routeService.getRouteById(new GetRouteByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.ROUTE.serviceName, routeAggregateId))
 
         then:
         thrown(SimulatorException)
@@ -235,8 +246,8 @@ class RouteServiceTest extends TrainticketSpockTest {
     def "deleteRoute: unknown aggregate id"() {
         // Spec: plan.md §4 Route - DeleteRoute; Path A (aggregateLoadAndRegisterRead)
         when:
-        routeService.deleteRoute(NONEXISTENT_AGGREGATE_ID,
-                unitOfWorkService.createUnitOfWork("deleteRoute"))
+        routeService.deleteRoute(new DeleteRouteCommand(
+                unitOfWorkService.createUnitOfWork("deleteRoute"), ServiceMapping.ROUTE.serviceName, NONEXISTENT_AGGREGATE_ID))
 
         then:
         thrown(SimulatorException)

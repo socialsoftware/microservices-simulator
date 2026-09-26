@@ -5,8 +5,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ulisboa.tecnico.socialsoftware.ms.aggregate.AggregateIdGeneratorService;
+import pt.ulisboa.tecnico.socialsoftware.ms.messaging.api.CommandHandler;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.unitOfWork.UnitOfWork;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.unitOfWork.UnitOfWorkService;
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.trip.CreateTripCommand;
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.trip.DeleteTripCommand;
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.trip.GetTripByIdCommand;
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.trip.GetTripsCommand;
+import pt.ulisboa.tecnico.socialsoftware.trainticket.commands.trip.UpdateTripCommand;
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.exception.TrainticketException;
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.trip.aggregate.Trip;
 import pt.ulisboa.tecnico.socialsoftware.trainticket.microservices.trip.aggregate.TripCustomRepository;
@@ -39,14 +45,18 @@ public class TripService {
         this.tripCustomRepository = tripCustomRepository;
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public TripDto getTripById(Integer tripAggregateId, UnitOfWork unitOfWork) {
+    public TripDto getTripById(GetTripByIdCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
         return tripFactory.createTripDto(
-                (Trip) unitOfWorkService.aggregateLoadAndRegisterRead(tripAggregateId, unitOfWork));
+                (Trip) unitOfWorkService.aggregateLoadAndRegisterRead(command.getTripAggregateId(), unitOfWork));
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public List<TripDto> getTrips(UnitOfWork unitOfWork) {
+    public List<TripDto> getTrips(GetTripsCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
         List<TripDto> tripDtos = new ArrayList<>();
         for (Trip trip : tripCustomRepository.findAllLatestActive()) {
             tripDtos.add(tripFactory.createTripDto(
@@ -55,8 +65,11 @@ public class TripService {
         return tripDtos;
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public TripDto createTrip(TripDto tripDto, UnitOfWork unitOfWork) {
+    public TripDto createTrip(CreateTripCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        TripDto tripDto = command.getTripDto();
         checkTripNumberIsUnique(tripDto.getTripNumber());
 
         Integer aggregateId = aggregateIdGeneratorService.getNewAggregateId();
@@ -66,9 +79,12 @@ public class TripService {
         return tripFactory.createTripDto(trip);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void updateTrip(Integer tripAggregateId, TripDto tripDto, UnitOfWork unitOfWork) {
-        Trip oldTrip = (Trip) unitOfWorkService.aggregateLoadAndRegisterRead(tripAggregateId, unitOfWork);
+    public void updateTrip(UpdateTripCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        TripDto tripDto = command.getTripDto();
+        Trip oldTrip = (Trip) unitOfWorkService.aggregateLoadAndRegisterRead(command.getTripAggregateId(), unitOfWork);
         Trip newTrip = tripFactory.createTripCopy(oldTrip);
         newTrip.setStartTime(tripDto.getStartTime());
         newTrip.setEndTime(tripDto.getEndTime());
@@ -76,9 +92,11 @@ public class TripService {
         unitOfWorkService.registerChanged(newTrip, unitOfWork);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void deleteTrip(Integer tripAggregateId, UnitOfWork unitOfWork) {
-        Trip oldTrip = (Trip) unitOfWorkService.aggregateLoadAndRegisterRead(tripAggregateId, unitOfWork);
+    public void deleteTrip(DeleteTripCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        Trip oldTrip = (Trip) unitOfWorkService.aggregateLoadAndRegisterRead(command.getTripAggregateId(), unitOfWork);
         Trip newTrip = tripFactory.createTripCopy(oldTrip);
         newTrip.remove();
 
