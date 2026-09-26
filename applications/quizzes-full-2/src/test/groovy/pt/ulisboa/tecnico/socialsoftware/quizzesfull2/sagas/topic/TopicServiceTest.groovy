@@ -10,6 +10,12 @@ import pt.ulisboa.tecnico.socialsoftware.ms.exception.SimulatorException
 import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventService
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.BeanConfigurationSagas
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.QuizzesFull2SpockTest
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.ServiceMapping
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.topic.CreateTopicCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.topic.DeleteTopicCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.topic.GetTopicByIdCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.topic.GetTopicsByCourseCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.topic.UpdateTopicCommand
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.DeleteTopicEvent
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.UpdateTopicEvent
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.course.aggregate.CourseType
@@ -35,8 +41,8 @@ class TopicServiceTest extends QuizzesFull2SpockTest {
 
         when:
         flushAndClear()
-        def result = topicService.getTopicById(topicAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def result = topicService.getTopicById(new GetTopicByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.TOPIC.serviceName, topicAggregateId))
 
         then:
         result.aggregateId == topicAggregateId
@@ -48,8 +54,8 @@ class TopicServiceTest extends QuizzesFull2SpockTest {
     def "getTopicById: unknown aggregate id is not found"() {
         // Spec: plan.md §3 Topic — Path A (aggregateLoadAndRegisterRead)
         when:
-        topicService.getTopicById(NONEXISTENT_AGGREGATE_ID,
-                unitOfWorkService.createUnitOfWork("check"))
+        topicService.getTopicById(new GetTopicByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.TOPIC.serviceName, NONEXISTENT_AGGREGATE_ID))
 
         then:
         thrown(SimulatorException)
@@ -64,8 +70,8 @@ class TopicServiceTest extends QuizzesFull2SpockTest {
 
         when:
         flushAndClear()
-        def result = topicService.getTopicsByCourse(courseAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def result = topicService.getTopicsByCourse(new GetTopicsByCourseCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.TOPIC.serviceName, courseAggregateId))
 
         then:
         result.size() == 2
@@ -87,8 +93,8 @@ class TopicServiceTest extends QuizzesFull2SpockTest {
 
         when:
         flushAndClear()
-        def result = topicService.getTopicsByCourse(courseAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def result = topicService.getTopicsByCourse(new GetTopicsByCourseCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.TOPIC.serviceName, courseAggregateId))
 
         then:
         result.collect { it.aggregateId } == [topicAggregateId]
@@ -100,8 +106,8 @@ class TopicServiceTest extends QuizzesFull2SpockTest {
         def courseAggregateId = createCourse()
 
         when:
-        def result = topicService.getTopicsByCourse(courseAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def result = topicService.getTopicsByCourse(new GetTopicsByCourseCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.TOPIC.serviceName, courseAggregateId))
 
         then:
         result.isEmpty()
@@ -116,14 +122,14 @@ class TopicServiceTest extends QuizzesFull2SpockTest {
         topicDto.setCourseAggregateId(courseAggregateId)
 
         when:
-        def result = topicService.createTopic(topicDto,
-                unitOfWorkService.createUnitOfWork("createTopic"))
+        def result = topicService.createTopic(new CreateTopicCommand(unitOfWorkService.createUnitOfWork("createTopic"),
+                ServiceMapping.TOPIC.serviceName, topicDto))
 
         then: 'read back off a cleared persistence context, through a fresh UnitOfWork'
         result.aggregateId != null
         flushAndClear()
-        def readBack = topicService.getTopicById(result.aggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = topicService.getTopicById(new GetTopicByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.TOPIC.serviceName, result.aggregateId))
         readBack.name == TOPIC_NAME
         readBack.courseAggregateId == courseAggregateId
     }
@@ -135,13 +141,13 @@ class TopicServiceTest extends QuizzesFull2SpockTest {
         def topicAggregateId = createTopic(courseAggregateId)
 
         when:
-        topicService.updateTopic(topicAggregateId, UPDATED_TOPIC_NAME,
-                unitOfWorkService.createUnitOfWork("updateTopic"))
+        topicService.updateTopic(new UpdateTopicCommand(unitOfWorkService.createUnitOfWork("updateTopic"),
+                ServiceMapping.TOPIC.serviceName, topicAggregateId, UPDATED_TOPIC_NAME))
 
         then: 'read back off a cleared persistence context, through a fresh UnitOfWork'
         flushAndClear()
-        def readBack = topicService.getTopicById(topicAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = topicService.getTopicById(new GetTopicByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.TOPIC.serviceName, topicAggregateId))
         readBack.name == UPDATED_TOPIC_NAME
         readBack.courseAggregateId == courseAggregateId
     }
@@ -149,8 +155,8 @@ class TopicServiceTest extends QuizzesFull2SpockTest {
     def "updateTopic: unknown aggregate id is not found"() {
         // Spec: plan.md §3 Topic — UpdateTopic(topicAggregateId, name); Path A (aggregateLoadAndRegisterRead)
         when:
-        topicService.updateTopic(NONEXISTENT_AGGREGATE_ID, UPDATED_TOPIC_NAME,
-                unitOfWorkService.createUnitOfWork("updateTopic"))
+        topicService.updateTopic(new UpdateTopicCommand(unitOfWorkService.createUnitOfWork("updateTopic"),
+                ServiceMapping.TOPIC.serviceName, NONEXISTENT_AGGREGATE_ID, UPDATED_TOPIC_NAME))
 
         then:
         thrown(SimulatorException)
@@ -163,8 +169,8 @@ class TopicServiceTest extends QuizzesFull2SpockTest {
         def topicAggregateId = createTopic(courseAggregateId)
 
         when:
-        topicService.deleteTopic(topicAggregateId,
-                unitOfWorkService.createUnitOfWork("deleteTopic"))
+        topicService.deleteTopic(new DeleteTopicCommand(unitOfWorkService.createUnitOfWork("deleteTopic"),
+                ServiceMapping.TOPIC.serviceName, topicAggregateId))
 
         then: 'read back off a cleared persistence context, through the deleted-version load path'
         flushAndClear()
@@ -179,12 +185,13 @@ class TopicServiceTest extends QuizzesFull2SpockTest {
         given:
         def courseAggregateId = createCourse()
         def topicAggregateId = createTopic(courseAggregateId)
-        topicService.deleteTopic(topicAggregateId,
-                unitOfWorkService.createUnitOfWork("deleteTopic"))
+        topicService.deleteTopic(new DeleteTopicCommand(unitOfWorkService.createUnitOfWork("deleteTopic"),
+                ServiceMapping.TOPIC.serviceName, topicAggregateId))
 
         when:
         flushAndClear()
-        topicService.getTopicById(topicAggregateId, unitOfWorkService.createUnitOfWork("check"))
+        topicService.getTopicById(new GetTopicByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.TOPIC.serviceName, topicAggregateId))
 
         then:
         thrown(SimulatorException)
@@ -193,8 +200,8 @@ class TopicServiceTest extends QuizzesFull2SpockTest {
     def "deleteTopic: unknown aggregate id is not found"() {
         // Spec: plan.md §3 Topic — DeleteTopic(topicAggregateId); Path A (aggregateLoadAndRegisterRead)
         when:
-        topicService.deleteTopic(NONEXISTENT_AGGREGATE_ID,
-                unitOfWorkService.createUnitOfWork("deleteTopic"))
+        topicService.deleteTopic(new DeleteTopicCommand(unitOfWorkService.createUnitOfWork("deleteTopic"),
+                ServiceMapping.TOPIC.serviceName, NONEXISTENT_AGGREGATE_ID))
 
         then:
         thrown(SimulatorException)
@@ -207,8 +214,8 @@ class TopicServiceTest extends QuizzesFull2SpockTest {
         def topicAggregateId = createTopic(courseAggregateId)
 
         when:
-        topicService.updateTopic(topicAggregateId, UPDATED_TOPIC_NAME,
-                unitOfWorkService.createUnitOfWork("updateTopic"))
+        topicService.updateTopic(new UpdateTopicCommand(unitOfWorkService.createUnitOfWork("updateTopic"),
+                ServiceMapping.TOPIC.serviceName, topicAggregateId, UPDATED_TOPIC_NAME))
 
         then:
         def events = eventService.getAllEvents().findAll { it instanceof UpdateTopicEvent }
@@ -226,8 +233,8 @@ class TopicServiceTest extends QuizzesFull2SpockTest {
         def topicAggregateId = createTopic(courseAggregateId)
 
         when:
-        topicService.deleteTopic(topicAggregateId,
-                unitOfWorkService.createUnitOfWork("deleteTopic"))
+        topicService.deleteTopic(new DeleteTopicCommand(unitOfWorkService.createUnitOfWork("deleteTopic"),
+                ServiceMapping.TOPIC.serviceName, topicAggregateId))
 
         then:
         def events = eventService.getAllEvents().findAll { it instanceof DeleteTopicEvent }
@@ -247,7 +254,8 @@ class TopicServiceTest extends QuizzesFull2SpockTest {
         topicDto.setCourseAggregateId(courseAggregateId)
 
         when:
-        topicService.createTopic(topicDto, unitOfWorkService.createUnitOfWork("createTopic"))
+        topicService.createTopic(new CreateTopicCommand(unitOfWorkService.createUnitOfWork("createTopic"),
+                ServiceMapping.TOPIC.serviceName, topicDto))
 
         then:
         eventService.getAllEvents().size() == countBefore

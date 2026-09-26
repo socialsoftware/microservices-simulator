@@ -4,8 +4,17 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ulisboa.tecnico.socialsoftware.ms.aggregate.AggregateIdGeneratorService;
+import pt.ulisboa.tecnico.socialsoftware.ms.messaging.api.CommandHandler;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.unitOfWork.UnitOfWork;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.unitOfWork.UnitOfWorkService;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.user.ActivateUserCommand;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.user.AnonymizeUserCommand;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.user.CreateUserCommand;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.user.DeleteUserCommand;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.user.GetStudentsCommand;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.user.GetTeachersCommand;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.user.GetUserByIdCommand;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.user.UpdateUserNameCommand;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.ActivateUserEvent;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.AnonymizeStudentEvent;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.DeleteUserEvent;
@@ -37,19 +46,25 @@ public class UserService {
         this.aggregateIdGeneratorService = aggregateIdGeneratorService;
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public UserDto getUserById(Integer userAggregateId, UnitOfWork unitOfWork) {
+    public UserDto getUserById(GetUserByIdCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
         return userFactory.createUserDto(
-                (User) unitOfWorkService.aggregateLoadAndRegisterRead(userAggregateId, unitOfWork));
+                (User) unitOfWorkService.aggregateLoadAndRegisterRead(command.getUserAggregateId(), unitOfWork));
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public List<UserDto> getStudents(UnitOfWork unitOfWork) {
+    public List<UserDto> getStudents(GetStudentsCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
         return getUsersByRole(Role.STUDENT, unitOfWork);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public List<UserDto> getTeachers(UnitOfWork unitOfWork) {
+    public List<UserDto> getTeachers(GetTeachersCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
         return getUsersByRole(Role.TEACHER, unitOfWork);
     }
 
@@ -60,8 +75,11 @@ public class UserService {
                 .collect(Collectors.toList());
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public UserDto createUser(UserDto userDto, UnitOfWork unitOfWork) {
+    public UserDto createUser(CreateUserCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        UserDto userDto = command.getUserDto();
         Integer aggregateId = aggregateIdGeneratorService.getNewAggregateId();
         User user = userFactory.createUser(aggregateId, userDto.getName(), userDto.getUsername(),
                 userDto.getRole());
@@ -70,9 +88,11 @@ public class UserService {
         return userFactory.createUserDto(user);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void activateUser(Integer userAggregateId, UnitOfWork unitOfWork) {
-        User oldUser = (User) unitOfWorkService.aggregateLoadAndRegisterRead(userAggregateId, unitOfWork);
+    public void activateUser(ActivateUserCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        User oldUser = (User) unitOfWorkService.aggregateLoadAndRegisterRead(command.getUserAggregateId(), unitOfWork);
         User newUser = userFactory.createUserCopy(oldUser);
 
         newUser.setActive(true);
@@ -82,21 +102,25 @@ public class UserService {
                 new ActivateUserEvent(newUser.getAggregateId(), newUser.isActive()), unitOfWork);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void updateUserName(Integer userAggregateId, String name, UnitOfWork unitOfWork) {
-        User oldUser = (User) unitOfWorkService.aggregateLoadAndRegisterRead(userAggregateId, unitOfWork);
+    public void updateUserName(UpdateUserNameCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        User oldUser = (User) unitOfWorkService.aggregateLoadAndRegisterRead(command.getUserAggregateId(), unitOfWork);
         User newUser = userFactory.createUserCopy(oldUser);
 
-        newUser.setName(name);
+        newUser.setName(command.getName());
 
         unitOfWorkService.registerChanged(newUser, unitOfWork);
         unitOfWorkService.registerEvent(
                 new UpdateStudentNameEvent(newUser.getAggregateId(), newUser.getName()), unitOfWork);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void anonymizeUser(Integer userAggregateId, UnitOfWork unitOfWork) {
-        User oldUser = (User) unitOfWorkService.aggregateLoadAndRegisterRead(userAggregateId, unitOfWork);
+    public void anonymizeUser(AnonymizeUserCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        User oldUser = (User) unitOfWorkService.aggregateLoadAndRegisterRead(command.getUserAggregateId(), unitOfWork);
         User newUser = userFactory.createUserCopy(oldUser);
 
         newUser.setName(QuizzesFull2DomainConstants.ANONYMOUS);
@@ -108,9 +132,11 @@ public class UserService {
                 unitOfWork);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void deleteUser(Integer userAggregateId, UnitOfWork unitOfWork) {
-        User oldUser = (User) unitOfWorkService.aggregateLoadAndRegisterRead(userAggregateId, unitOfWork);
+    public void deleteUser(DeleteUserCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        User oldUser = (User) unitOfWorkService.aggregateLoadAndRegisterRead(command.getUserAggregateId(), unitOfWork);
         User newUser = userFactory.createUserCopy(oldUser);
 
         newUser.setActive(false);

@@ -7,6 +7,8 @@ import org.springframework.context.annotation.Import
 import org.springframework.transaction.annotation.Transactional
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.BeanConfigurationSagas
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.QuizzesFull2SpockTest
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.ServiceMapping
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.question.GetQuestionByIdCommand
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.question.aggregate.QuestionTopicDto
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.question.notification.handling.QuestionEventHandling
 
@@ -85,8 +87,8 @@ class QuestionInterInvariantTest extends QuizzesFull2SpockTest {
 
         then: 'the topic is gone from the question while the question itself survives'
         topicOf(questionAggregateId, topicAggregateId) == null
-        questionService.getQuestionById(questionAggregateId,
-                unitOfWorkService.createUnitOfWork("check")).topics.isEmpty()
+        questionService.getQuestionById(new GetQuestionByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.QUESTION.serviceName, questionAggregateId)).topics.isEmpty()
     }
 
     def "question ignores a DeleteTopicEvent for another cached topic"() {
@@ -161,8 +163,8 @@ class QuestionInterInvariantTest extends QuizzesFull2SpockTest {
     }
 
     private questionOf(Integer questionAggregateId) {
-        return questionService.getQuestionById(questionAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        return questionService.getQuestionById(new GetQuestionByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.QUESTION.serviceName, questionAggregateId))
     }
 
     @TestConfiguration

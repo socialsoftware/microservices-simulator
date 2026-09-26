@@ -7,6 +7,10 @@ import org.springframework.transaction.annotation.Transactional
 import pt.ulisboa.tecnico.socialsoftware.ms.exception.SimulatorException
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.BeanConfigurationSagas
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.QuizzesFull2SpockTest
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.ServiceMapping
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.course.CreateCourseCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.course.GetCourseByIdCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.course.GetCoursesCommand
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.course.aggregate.CourseDto
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.course.aggregate.CourseType
 
@@ -24,8 +28,8 @@ class CourseServiceTest extends QuizzesFull2SpockTest {
 
         when:
         flushAndClear()
-        def result = courseService.getCourseById(courseAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def result = courseService.getCourseById(new GetCourseByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.COURSE.serviceName, courseAggregateId))
 
         then:
         result.aggregateId == courseAggregateId
@@ -37,8 +41,8 @@ class CourseServiceTest extends QuizzesFull2SpockTest {
     def "getCourseById: unknown aggregate id is not found"() {
         // Spec: plan.md §1 Course — GetCourseById(courseAggregateId); Path A (aggregateLoadAndRegisterRead)
         when:
-        courseService.getCourseById(NONEXISTENT_AGGREGATE_ID,
-                unitOfWorkService.createUnitOfWork("check"))
+        courseService.getCourseById(new GetCourseByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.COURSE.serviceName, NONEXISTENT_AGGREGATE_ID))
 
         then:
         thrown(SimulatorException)
@@ -52,7 +56,8 @@ class CourseServiceTest extends QuizzesFull2SpockTest {
 
         when:
         flushAndClear()
-        def result = courseService.getCourses(unitOfWorkService.createUnitOfWork("check"))
+        def result = courseService.getCourses(new GetCoursesCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.COURSE.serviceName))
 
         then:
         result.size() == 2
@@ -67,7 +72,8 @@ class CourseServiceTest extends QuizzesFull2SpockTest {
     def "getCourses: returns an empty list when no course exists"() {
         // Spec: plan.md §1 Course — GetCourses()
         when:
-        def result = courseService.getCourses(unitOfWorkService.createUnitOfWork("check"))
+        def result = courseService.getCourses(new GetCoursesCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.COURSE.serviceName))
 
         then:
         result.isEmpty()
@@ -81,14 +87,14 @@ class CourseServiceTest extends QuizzesFull2SpockTest {
         courseDto.setType(CourseType.EXTERNAL)
 
         when:
-        def created = courseService.createCourse(courseDto,
-                unitOfWorkService.createUnitOfWork("createCourse"))
+        def created = courseService.createCourse(new CreateCourseCommand(unitOfWorkService.createUnitOfWork("createCourse"),
+                ServiceMapping.COURSE.serviceName, courseDto))
 
         then: 'read back off a cleared persistence context, through a fresh UnitOfWork'
         created.aggregateId != null
         flushAndClear()
-        def readBack = courseService.getCourseById(created.aggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = courseService.getCourseById(new GetCourseByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.COURSE.serviceName, created.aggregateId))
         readBack.aggregateId == created.aggregateId
         readBack.name == "Distributed Systems"
         readBack.type == CourseType.EXTERNAL
@@ -106,20 +112,20 @@ class CourseServiceTest extends QuizzesFull2SpockTest {
         secondDto.setType(CourseType.EXTERNAL)
 
         when:
-        def first = courseService.createCourse(firstDto,
-                unitOfWorkService.createUnitOfWork("createCourse"))
-        def second = courseService.createCourse(secondDto,
-                unitOfWorkService.createUnitOfWork("createCourse"))
+        def first = courseService.createCourse(new CreateCourseCommand(unitOfWorkService.createUnitOfWork("createCourse"),
+                ServiceMapping.COURSE.serviceName, firstDto))
+        def second = courseService.createCourse(new CreateCourseCommand(unitOfWorkService.createUnitOfWork("createCourse"),
+                ServiceMapping.COURSE.serviceName, secondDto))
 
         then: 'read back off a cleared persistence context, through a fresh UnitOfWork'
         first.aggregateId != second.aggregateId
         flushAndClear()
-        def readBackFirst = courseService.getCourseById(first.aggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBackFirst = courseService.getCourseById(new GetCourseByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.COURSE.serviceName, first.aggregateId))
         readBackFirst.name == COURSE_NAME
         readBackFirst.type == COURSE_TYPE
-        def readBackSecond = courseService.getCourseById(second.aggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBackSecond = courseService.getCourseById(new GetCourseByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.COURSE.serviceName, second.aggregateId))
         readBackSecond.name == "Distributed Systems"
         readBackSecond.type == CourseType.EXTERNAL
     }

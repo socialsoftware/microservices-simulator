@@ -9,6 +9,8 @@ import pt.ulisboa.tecnico.socialsoftware.ms.exception.SimulatorException
 import pt.ulisboa.tecnico.socialsoftware.ms.utils.DateHandler
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.BeanConfigurationSagas
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.QuizzesFull2SpockTest
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.ServiceMapping
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.tournament.GetTournamentByIdCommand
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.domain.QuizzesFull2DomainConstants
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.exception.QuizzesFull2ErrorMessage
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.exception.QuizzesFull2Exception
@@ -542,8 +544,9 @@ class TournamentInterInvariantTest extends QuizzesFull2SpockTest {
     }
 
     private tournamentOf(Integer tournamentAggregateId) {
-        return tournamentService.getTournamentById(tournamentAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        return tournamentService.getTournamentById(new GetTournamentByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.TOURNAMENT.serviceName,
+                tournamentAggregateId))
     }
 
     @TestConfiguration

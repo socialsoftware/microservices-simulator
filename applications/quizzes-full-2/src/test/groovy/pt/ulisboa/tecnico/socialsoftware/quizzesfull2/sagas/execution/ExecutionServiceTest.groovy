@@ -8,6 +8,15 @@ import org.springframework.transaction.annotation.Transactional
 import pt.ulisboa.tecnico.socialsoftware.ms.exception.SimulatorException
 import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventService
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.BeanConfigurationSagas
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.ServiceMapping
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.execution.CreateExecutionCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.execution.DeleteExecutionCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.execution.DisenrollStudentCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.execution.EnrollStudentInExecutionCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.execution.GetExecutionByIdCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.execution.GetExecutionsCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.execution.GetUserExecutionsCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.execution.UpdateExecutionCommand
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.DeleteCourseExecutionEvent
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.DisenrollStudentFromCourseExecutionEvent
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.QuizzesFull2SpockTest
@@ -37,8 +46,8 @@ class ExecutionServiceTest extends QuizzesFull2SpockTest {
 
         when:
         flushAndClear()
-        def result = executionService.getExecutionById(executionAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def result = executionService.getExecutionById(new GetExecutionByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.EXECUTION.serviceName, executionAggregateId))
 
         then:
         result.aggregateId == executionAggregateId
@@ -55,8 +64,8 @@ class ExecutionServiceTest extends QuizzesFull2SpockTest {
     def "getExecutionById: unknown aggregate id is not found"() {
         // Spec: plan.md §4 Execution — Path A (aggregateLoadAndRegisterRead)
         when:
-        executionService.getExecutionById(NONEXISTENT_AGGREGATE_ID,
-                unitOfWorkService.createUnitOfWork("check"))
+        executionService.getExecutionById(new GetExecutionByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.EXECUTION.serviceName, NONEXISTENT_AGGREGATE_ID))
 
         then:
         thrown(SimulatorException)
@@ -71,7 +80,8 @@ class ExecutionServiceTest extends QuizzesFull2SpockTest {
 
         when:
         flushAndClear()
-        def result = executionService.getExecutions(unitOfWorkService.createUnitOfWork("check"))
+        def result = executionService.getExecutions(new GetExecutionsCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.EXECUTION.serviceName))
 
         then:
         result.size() == 2
@@ -86,7 +96,8 @@ class ExecutionServiceTest extends QuizzesFull2SpockTest {
     def "getExecutions: returns an empty list when no execution exists"() {
         // Spec: plan.md §4 Execution — GetExecutions()
         when:
-        def result = executionService.getExecutions(unitOfWorkService.createUnitOfWork("check"))
+        def result = executionService.getExecutions(new GetExecutionsCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.EXECUTION.serviceName))
 
         then:
         result.isEmpty()
@@ -104,8 +115,8 @@ class ExecutionServiceTest extends QuizzesFull2SpockTest {
 
         when:
         flushAndClear()
-        def result = executionService.getUserExecutions(studentAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def result = executionService.getUserExecutions(new GetUserExecutionsCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.EXECUTION.serviceName, studentAggregateId))
 
         then:
         result.size() == 2
@@ -126,8 +137,8 @@ class ExecutionServiceTest extends QuizzesFull2SpockTest {
 
         when:
         flushAndClear()
-        def result = executionService.getUserExecutions(studentAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def result = executionService.getUserExecutions(new GetUserExecutionsCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.EXECUTION.serviceName, studentAggregateId))
 
         then:
         result.collect { it.aggregateId } == [enrolledAggregateId]
@@ -141,8 +152,8 @@ class ExecutionServiceTest extends QuizzesFull2SpockTest {
 
         when:
         flushAndClear()
-        def result = executionService.getUserExecutions(EXECUTION_STUDENT_USER_AGGREGATE_ID,
-                unitOfWorkService.createUnitOfWork("check"))
+        def result = executionService.getUserExecutions(new GetUserExecutionsCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.EXECUTION.serviceName, EXECUTION_STUDENT_USER_AGGREGATE_ID))
 
         then:
         result.isEmpty()
@@ -154,15 +165,15 @@ class ExecutionServiceTest extends QuizzesFull2SpockTest {
         def courseAggregateId = createCourse()
 
         when:
-        def created = executionService.createExecution(
+        def created = executionService.createExecution(new CreateExecutionCommand(
+                unitOfWorkService.createUnitOfWork("createExecution"), ServiceMapping.EXECUTION.serviceName,
                 executionDtoOf(EXECUTION_ACRONYM, EXECUTION_ACADEMIC_TERM),
-                courseDtoOf(courseAggregateId),
-                unitOfWorkService.createUnitOfWork("createExecution"))
+                courseDtoOf(courseAggregateId)))
 
         then: 'read back off a cleared persistence context, through a fresh UnitOfWork'
         flushAndClear()
-        def readBack = executionService.getExecutionById(created.aggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = executionService.getExecutionById(new GetExecutionByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.EXECUTION.serviceName, created.aggregateId))
         readBack.aggregateId == created.aggregateId
         readBack.acronym == EXECUTION_ACRONYM
         readBack.academicTerm == EXECUTION_ACADEMIC_TERM
@@ -180,10 +191,10 @@ class ExecutionServiceTest extends QuizzesFull2SpockTest {
         createExecution(courseAggregateId, EXECUTION_ACRONYM, EXECUTION_ACADEMIC_TERM)
 
         when:
-        executionService.createExecution(
+        executionService.createExecution(new CreateExecutionCommand(
+                unitOfWorkService.createUnitOfWork("createExecution"), ServiceMapping.EXECUTION.serviceName,
                 executionDtoOf(EXECUTION_ACRONYM, EXECUTION_ACADEMIC_TERM),
-                courseDtoOf(courseAggregateId),
-                unitOfWorkService.createUnitOfWork("createExecution"))
+                courseDtoOf(courseAggregateId)))
 
         then:
         def ex = thrown(QuizzesFull2Exception)
@@ -197,15 +208,15 @@ class ExecutionServiceTest extends QuizzesFull2SpockTest {
         createExecution(courseAggregateId, EXECUTION_ACRONYM, EXECUTION_ACADEMIC_TERM)
 
         when:
-        def created = executionService.createExecution(
+        def created = executionService.createExecution(new CreateExecutionCommand(
+                unitOfWorkService.createUnitOfWork("createExecution"), ServiceMapping.EXECUTION.serviceName,
                 executionDtoOf(EXECUTION_ACRONYM, OTHER_EXECUTION_ACADEMIC_TERM),
-                courseDtoOf(courseAggregateId),
-                unitOfWorkService.createUnitOfWork("createExecution"))
+                courseDtoOf(courseAggregateId)))
 
         then:
         flushAndClear()
-        def readBack = executionService.getExecutionById(created.aggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = executionService.getExecutionById(new GetExecutionByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.EXECUTION.serviceName, created.aggregateId))
         readBack.acronym == EXECUTION_ACRONYM
         readBack.academicTerm == OTHER_EXECUTION_ACADEMIC_TERM
     }
@@ -217,13 +228,14 @@ class ExecutionServiceTest extends QuizzesFull2SpockTest {
         def executionAggregateId = createExecution(courseAggregateId)
 
         when:
-        executionService.updateExecution(executionAggregateId, OTHER_EXECUTION_ACRONYM,
-                OTHER_EXECUTION_ACADEMIC_TERM, unitOfWorkService.createUnitOfWork("updateExecution"))
+        executionService.updateExecution(new UpdateExecutionCommand(
+                unitOfWorkService.createUnitOfWork("updateExecution"), ServiceMapping.EXECUTION.serviceName,
+                executionAggregateId, OTHER_EXECUTION_ACRONYM, OTHER_EXECUTION_ACADEMIC_TERM))
 
         then: 'read back off a cleared persistence context, through a fresh UnitOfWork'
         flushAndClear()
-        def readBack = executionService.getExecutionById(executionAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = executionService.getExecutionById(new GetExecutionByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.EXECUTION.serviceName, executionAggregateId))
         readBack.acronym == OTHER_EXECUTION_ACRONYM
         readBack.academicTerm == OTHER_EXECUTION_ACADEMIC_TERM
     }
@@ -237,13 +249,14 @@ class ExecutionServiceTest extends QuizzesFull2SpockTest {
         enrollStudentInExecution(executionAggregateId, studentAggregateId)
 
         when:
-        executionService.updateExecution(executionAggregateId, OTHER_EXECUTION_ACRONYM,
-                OTHER_EXECUTION_ACADEMIC_TERM, unitOfWorkService.createUnitOfWork("updateExecution"))
+        executionService.updateExecution(new UpdateExecutionCommand(
+                unitOfWorkService.createUnitOfWork("updateExecution"), ServiceMapping.EXECUTION.serviceName,
+                executionAggregateId, OTHER_EXECUTION_ACRONYM, OTHER_EXECUTION_ACADEMIC_TERM))
 
         then:
         flushAndClear()
-        def readBack = executionService.getExecutionById(executionAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = executionService.getExecutionById(new GetExecutionByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.EXECUTION.serviceName, executionAggregateId))
         readBack.courseAggregateId == courseAggregateId
         readBack.courseName == COURSE_NAME
         readBack.courseType == COURSE_TYPE
@@ -254,8 +267,9 @@ class ExecutionServiceTest extends QuizzesFull2SpockTest {
     def "updateExecution: unknown aggregate id is not found"() {
         // Spec: plan.md §4 Execution — Path A (aggregateLoadAndRegisterRead)
         when:
-        executionService.updateExecution(NONEXISTENT_AGGREGATE_ID, OTHER_EXECUTION_ACRONYM,
-                OTHER_EXECUTION_ACADEMIC_TERM, unitOfWorkService.createUnitOfWork("updateExecution"))
+        executionService.updateExecution(new UpdateExecutionCommand(
+                unitOfWorkService.createUnitOfWork("updateExecution"), ServiceMapping.EXECUTION.serviceName,
+                NONEXISTENT_AGGREGATE_ID, OTHER_EXECUTION_ACRONYM, OTHER_EXECUTION_ACADEMIC_TERM))
 
         then:
         thrown(SimulatorException)
@@ -268,13 +282,14 @@ class ExecutionServiceTest extends QuizzesFull2SpockTest {
         def executionAggregateId = createExecution(courseAggregateId)
 
         when:
-        executionService.enrollStudent(executionAggregateId, activeUserDto(),
-                unitOfWorkService.createUnitOfWork("enrollStudent"))
+        executionService.enrollStudent(new EnrollStudentInExecutionCommand(
+                unitOfWorkService.createUnitOfWork("enrollStudent"), ServiceMapping.EXECUTION.serviceName,
+                executionAggregateId, activeUserDto()))
 
         then: 'read back off a cleared persistence context, through a fresh UnitOfWork'
         flushAndClear()
-        def readBack = executionService.getExecutionById(executionAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = executionService.getExecutionById(new GetExecutionByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.EXECUTION.serviceName, executionAggregateId))
         readBack.students.size() == 1
         def student = readBack.students[0]
         student.userAggregateId == EXECUTION_STUDENT_USER_AGGREGATE_ID
@@ -289,18 +304,19 @@ class ExecutionServiceTest extends QuizzesFull2SpockTest {
         given:
         def courseAggregateId = createCourse()
         def executionAggregateId = createExecution(courseAggregateId)
-        executionService.enrollStudent(executionAggregateId, activeUserDto(),
-                unitOfWorkService.createUnitOfWork("enrollStudent"))
+        executionService.enrollStudent(new EnrollStudentInExecutionCommand(
+                unitOfWorkService.createUnitOfWork("enrollStudent"), ServiceMapping.EXECUTION.serviceName,
+                executionAggregateId, activeUserDto()))
 
         when:
-        executionService.enrollStudent(executionAggregateId,
-                activeUserDto(EXECUTION_STUDENT_USER_AGGREGATE_ID_2),
-                unitOfWorkService.createUnitOfWork("enrollStudent"))
+        executionService.enrollStudent(new EnrollStudentInExecutionCommand(
+                unitOfWorkService.createUnitOfWork("enrollStudent"), ServiceMapping.EXECUTION.serviceName,
+                executionAggregateId, activeUserDto(EXECUTION_STUDENT_USER_AGGREGATE_ID_2)))
 
         then:
         flushAndClear()
-        def readBack = executionService.getExecutionById(executionAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = executionService.getExecutionById(new GetExecutionByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.EXECUTION.serviceName, executionAggregateId))
         readBack.students.collect { it.userAggregateId } as Set ==
                 [EXECUTION_STUDENT_USER_AGGREGATE_ID, EXECUTION_STUDENT_USER_AGGREGATE_ID_2] as Set
     }
@@ -314,8 +330,9 @@ class ExecutionServiceTest extends QuizzesFull2SpockTest {
         inactiveUserDto.setActive(false)
 
         when:
-        executionService.enrollStudent(executionAggregateId, inactiveUserDto,
-                unitOfWorkService.createUnitOfWork("enrollStudent"))
+        executionService.enrollStudent(new EnrollStudentInExecutionCommand(
+                unitOfWorkService.createUnitOfWork("enrollStudent"), ServiceMapping.EXECUTION.serviceName,
+                executionAggregateId, inactiveUserDto))
 
         then:
         def ex = thrown(QuizzesFull2Exception)
@@ -325,8 +342,9 @@ class ExecutionServiceTest extends QuizzesFull2SpockTest {
     def "enrollStudent: unknown aggregate id is not found"() {
         // Spec: plan.md §4 Execution — Path A (aggregateLoadAndRegisterRead)
         when:
-        executionService.enrollStudent(NONEXISTENT_AGGREGATE_ID, activeUserDto(),
-                unitOfWorkService.createUnitOfWork("enrollStudent"))
+        executionService.enrollStudent(new EnrollStudentInExecutionCommand(
+                unitOfWorkService.createUnitOfWork("enrollStudent"), ServiceMapping.EXECUTION.serviceName,
+                NONEXISTENT_AGGREGATE_ID, activeUserDto()))
 
         then:
         thrown(SimulatorException)
@@ -337,17 +355,19 @@ class ExecutionServiceTest extends QuizzesFull2SpockTest {
         given:
         def courseAggregateId = createCourse()
         def executionAggregateId = createExecution(courseAggregateId)
-        executionService.enrollStudent(executionAggregateId, activeUserDto(),
-                unitOfWorkService.createUnitOfWork("enrollStudent"))
+        executionService.enrollStudent(new EnrollStudentInExecutionCommand(
+                unitOfWorkService.createUnitOfWork("enrollStudent"), ServiceMapping.EXECUTION.serviceName,
+                executionAggregateId, activeUserDto()))
 
         when:
-        executionService.disenrollStudent(executionAggregateId, EXECUTION_STUDENT_USER_AGGREGATE_ID,
-                unitOfWorkService.createUnitOfWork("disenrollStudent"))
+        executionService.disenrollStudent(new DisenrollStudentCommand(
+                unitOfWorkService.createUnitOfWork("disenrollStudent"), ServiceMapping.EXECUTION.serviceName,
+                executionAggregateId, EXECUTION_STUDENT_USER_AGGREGATE_ID))
 
         then: 'read back off a cleared persistence context, through a fresh UnitOfWork'
         flushAndClear()
-        def readBack = executionService.getExecutionById(executionAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = executionService.getExecutionById(new GetExecutionByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.EXECUTION.serviceName, executionAggregateId))
         readBack.students.isEmpty()
     }
 
@@ -356,20 +376,22 @@ class ExecutionServiceTest extends QuizzesFull2SpockTest {
         given:
         def courseAggregateId = createCourse()
         def executionAggregateId = createExecution(courseAggregateId)
-        executionService.enrollStudent(executionAggregateId, activeUserDto(),
-                unitOfWorkService.createUnitOfWork("enrollStudent"))
-        executionService.enrollStudent(executionAggregateId,
-                activeUserDto(EXECUTION_STUDENT_USER_AGGREGATE_ID_2),
-                unitOfWorkService.createUnitOfWork("enrollStudent"))
+        executionService.enrollStudent(new EnrollStudentInExecutionCommand(
+                unitOfWorkService.createUnitOfWork("enrollStudent"), ServiceMapping.EXECUTION.serviceName,
+                executionAggregateId, activeUserDto()))
+        executionService.enrollStudent(new EnrollStudentInExecutionCommand(
+                unitOfWorkService.createUnitOfWork("enrollStudent"), ServiceMapping.EXECUTION.serviceName,
+                executionAggregateId, activeUserDto(EXECUTION_STUDENT_USER_AGGREGATE_ID_2)))
 
         when:
-        executionService.disenrollStudent(executionAggregateId, EXECUTION_STUDENT_USER_AGGREGATE_ID,
-                unitOfWorkService.createUnitOfWork("disenrollStudent"))
+        executionService.disenrollStudent(new DisenrollStudentCommand(
+                unitOfWorkService.createUnitOfWork("disenrollStudent"), ServiceMapping.EXECUTION.serviceName,
+                executionAggregateId, EXECUTION_STUDENT_USER_AGGREGATE_ID))
 
         then:
         flushAndClear()
-        def readBack = executionService.getExecutionById(executionAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = executionService.getExecutionById(new GetExecutionByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.EXECUTION.serviceName, executionAggregateId))
         readBack.students.collect { it.userAggregateId } == [EXECUTION_STUDENT_USER_AGGREGATE_ID_2]
         readBack.acronym == EXECUTION_ACRONYM
         readBack.academicTerm == EXECUTION_ACADEMIC_TERM
@@ -378,8 +400,9 @@ class ExecutionServiceTest extends QuizzesFull2SpockTest {
     def "disenrollStudent: unknown aggregate id is not found"() {
         // Spec: plan.md §4 Execution — Path A (aggregateLoadAndRegisterRead)
         when:
-        executionService.disenrollStudent(NONEXISTENT_AGGREGATE_ID, EXECUTION_STUDENT_USER_AGGREGATE_ID,
-                unitOfWorkService.createUnitOfWork("disenrollStudent"))
+        executionService.disenrollStudent(new DisenrollStudentCommand(
+                unitOfWorkService.createUnitOfWork("disenrollStudent"), ServiceMapping.EXECUTION.serviceName,
+                NONEXISTENT_AGGREGATE_ID, EXECUTION_STUDENT_USER_AGGREGATE_ID))
 
         then:
         thrown(SimulatorException)
@@ -390,12 +413,14 @@ class ExecutionServiceTest extends QuizzesFull2SpockTest {
         given:
         def courseAggregateId = createCourse()
         def executionAggregateId = createExecution(courseAggregateId)
-        executionService.enrollStudent(executionAggregateId, activeUserDto(),
-                unitOfWorkService.createUnitOfWork("enrollStudent"))
+        executionService.enrollStudent(new EnrollStudentInExecutionCommand(
+                unitOfWorkService.createUnitOfWork("enrollStudent"), ServiceMapping.EXECUTION.serviceName,
+                executionAggregateId, activeUserDto()))
 
         when:
-        executionService.disenrollStudent(executionAggregateId, EXECUTION_STUDENT_USER_AGGREGATE_ID,
-                unitOfWorkService.createUnitOfWork("disenrollStudent"))
+        executionService.disenrollStudent(new DisenrollStudentCommand(
+                unitOfWorkService.createUnitOfWork("disenrollStudent"), ServiceMapping.EXECUTION.serviceName,
+                executionAggregateId, EXECUTION_STUDENT_USER_AGGREGATE_ID))
 
         then:
         def events = eventService.getAllEvents()
@@ -415,8 +440,9 @@ class ExecutionServiceTest extends QuizzesFull2SpockTest {
         def countBefore = eventService.getAllEvents().size()
 
         when:
-        executionService.enrollStudent(executionAggregateId, activeUserDto(),
-                unitOfWorkService.createUnitOfWork("enrollStudent"))
+        executionService.enrollStudent(new EnrollStudentInExecutionCommand(
+                unitOfWorkService.createUnitOfWork("enrollStudent"), ServiceMapping.EXECUTION.serviceName,
+                executionAggregateId, activeUserDto()))
 
         then:
         eventService.getAllEvents().size() == countBefore
@@ -429,13 +455,14 @@ class ExecutionServiceTest extends QuizzesFull2SpockTest {
         def executionAggregateId = createExecution(courseAggregateId)
 
         when:
-        executionService.deleteExecution(executionAggregateId,
-                unitOfWorkService.createUnitOfWork("deleteExecution"))
+        executionService.deleteExecution(new DeleteExecutionCommand(
+                unitOfWorkService.createUnitOfWork("deleteExecution"), ServiceMapping.EXECUTION.serviceName,
+                executionAggregateId))
 
         and: 'read back off a cleared persistence context, through a fresh UnitOfWork'
         flushAndClear()
-        executionService.getExecutionById(executionAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        executionService.getExecutionById(new GetExecutionByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.EXECUTION.serviceName, executionAggregateId))
 
         then: 'a DELETED aggregate is not loadable'
         thrown(SimulatorException)
@@ -446,21 +473,24 @@ class ExecutionServiceTest extends QuizzesFull2SpockTest {
         given:
         def courseAggregateId = createCourse()
         def executionAggregateId = createExecution(courseAggregateId)
-        executionService.enrollStudent(executionAggregateId, activeUserDto(),
-                unitOfWorkService.createUnitOfWork("enrollStudent"))
+        executionService.enrollStudent(new EnrollStudentInExecutionCommand(
+                unitOfWorkService.createUnitOfWork("enrollStudent"), ServiceMapping.EXECUTION.serviceName,
+                executionAggregateId, activeUserDto()))
 
         when:
-        executionService.deleteExecution(executionAggregateId,
-                unitOfWorkService.createUnitOfWork("deleteExecution"))
+        executionService.deleteExecution(new DeleteExecutionCommand(
+                unitOfWorkService.createUnitOfWork("deleteExecution"), ServiceMapping.EXECUTION.serviceName,
+                executionAggregateId))
 
         then: 'the P1 invariant did not fire — the roster was emptied in the same operation'
         notThrown(QuizzesFull2Exception)
 
         and: 'the deleted execution is gone from the active executions and from the student roster query'
         flushAndClear()
-        executionService.getExecutions(unitOfWorkService.createUnitOfWork("check")).isEmpty()
-        executionService.getUserExecutions(EXECUTION_STUDENT_USER_AGGREGATE_ID,
-                unitOfWorkService.createUnitOfWork("check")).isEmpty()
+        executionService.getExecutions(new GetExecutionsCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.EXECUTION.serviceName)).isEmpty()
+        executionService.getUserExecutions(new GetUserExecutionsCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.EXECUTION.serviceName, EXECUTION_STUDENT_USER_AGGREGATE_ID)).isEmpty()
     }
 
     def "deleteExecution: leaves the other executions untouched"() {
@@ -471,12 +501,14 @@ class ExecutionServiceTest extends QuizzesFull2SpockTest {
         def survivingAggregateId = createExecution(courseAggregateId, OTHER_EXECUTION_ACRONYM)
 
         when:
-        executionService.deleteExecution(deletedAggregateId,
-                unitOfWorkService.createUnitOfWork("deleteExecution"))
+        executionService.deleteExecution(new DeleteExecutionCommand(
+                unitOfWorkService.createUnitOfWork("deleteExecution"), ServiceMapping.EXECUTION.serviceName,
+                deletedAggregateId))
 
         then:
         flushAndClear()
-        def remaining = executionService.getExecutions(unitOfWorkService.createUnitOfWork("check"))
+        def remaining = executionService.getExecutions(new GetExecutionsCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.EXECUTION.serviceName))
         remaining.collect { it.aggregateId } == [survivingAggregateId]
         remaining[0].acronym == OTHER_EXECUTION_ACRONYM
     }
@@ -484,8 +516,9 @@ class ExecutionServiceTest extends QuizzesFull2SpockTest {
     def "deleteExecution: unknown aggregate id is not found"() {
         // Spec: plan.md §4 Execution — Path A (aggregateLoadAndRegisterRead)
         when:
-        executionService.deleteExecution(NONEXISTENT_AGGREGATE_ID,
-                unitOfWorkService.createUnitOfWork("deleteExecution"))
+        executionService.deleteExecution(new DeleteExecutionCommand(
+                unitOfWorkService.createUnitOfWork("deleteExecution"), ServiceMapping.EXECUTION.serviceName,
+                NONEXISTENT_AGGREGATE_ID))
 
         then:
         thrown(SimulatorException)
@@ -498,8 +531,9 @@ class ExecutionServiceTest extends QuizzesFull2SpockTest {
         def executionAggregateId = createExecution(courseAggregateId)
 
         when:
-        executionService.deleteExecution(executionAggregateId,
-                unitOfWorkService.createUnitOfWork("deleteExecution"))
+        executionService.deleteExecution(new DeleteExecutionCommand(
+                unitOfWorkService.createUnitOfWork("deleteExecution"), ServiceMapping.EXECUTION.serviceName,
+                executionAggregateId))
 
         then:
         def events = eventService.getAllEvents()

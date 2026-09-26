@@ -4,8 +4,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ulisboa.tecnico.socialsoftware.ms.aggregate.AggregateIdGeneratorService;
+import pt.ulisboa.tecnico.socialsoftware.ms.messaging.api.CommandHandler;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.unitOfWork.UnitOfWork;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.unitOfWork.UnitOfWorkService;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.topic.CreateTopicCommand;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.topic.DeleteTopicCommand;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.topic.GetTopicByIdCommand;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.topic.GetTopicsByCourseCommand;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.topic.UpdateTopicCommand;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.DeleteTopicEvent;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.UpdateTopicEvent;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.topic.aggregate.Topic;
@@ -33,22 +39,29 @@ public class TopicService {
         this.aggregateIdGeneratorService = aggregateIdGeneratorService;
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public TopicDto getTopicById(Integer topicAggregateId, UnitOfWork unitOfWork) {
+    public TopicDto getTopicById(GetTopicByIdCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
         return topicFactory.createTopicDto(
-                (Topic) unitOfWorkService.aggregateLoadAndRegisterRead(topicAggregateId, unitOfWork));
+                (Topic) unitOfWorkService.aggregateLoadAndRegisterRead(command.getTopicAggregateId(), unitOfWork));
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public List<TopicDto> getTopicsByCourse(Integer courseAggregateId, UnitOfWork unitOfWork) {
-        return topicCustomRepository.findTopicIdsByCourse(courseAggregateId).stream()
+    public List<TopicDto> getTopicsByCourse(GetTopicsByCourseCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        return topicCustomRepository.findTopicIdsByCourse(command.getCourseAggregateId()).stream()
                 .map(topicAggregateId -> topicFactory.createTopicDto(
                         (Topic) unitOfWorkService.aggregateLoadAndRegisterRead(topicAggregateId, unitOfWork)))
                 .collect(Collectors.toList());
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public TopicDto createTopic(TopicDto topicDto, UnitOfWork unitOfWork) {
+    public TopicDto createTopic(CreateTopicCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        TopicDto topicDto = command.getTopicDto();
         Integer aggregateId = aggregateIdGeneratorService.getNewAggregateId();
         Topic topic = topicFactory.createTopic(aggregateId, topicDto.getName(),
                 topicDto.getCourseAggregateId());
@@ -57,21 +70,25 @@ public class TopicService {
         return topicFactory.createTopicDto(topic);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void updateTopic(Integer topicAggregateId, String name, UnitOfWork unitOfWork) {
-        Topic oldTopic = (Topic) unitOfWorkService.aggregateLoadAndRegisterRead(topicAggregateId, unitOfWork);
+    public void updateTopic(UpdateTopicCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        Topic oldTopic = (Topic) unitOfWorkService.aggregateLoadAndRegisterRead(command.getTopicAggregateId(), unitOfWork);
         Topic newTopic = topicFactory.createTopicCopy(oldTopic);
 
-        newTopic.setName(name);
+        newTopic.setName(command.getName());
 
         unitOfWorkService.registerChanged(newTopic, unitOfWork);
         unitOfWorkService.registerEvent(
                 new UpdateTopicEvent(newTopic.getAggregateId(), newTopic.getName()), unitOfWork);
     }
 
+    @CommandHandler
     @Transactional(isolation = Isolation.SERIALIZABLE)
-    public void deleteTopic(Integer topicAggregateId, UnitOfWork unitOfWork) {
-        Topic oldTopic = (Topic) unitOfWorkService.aggregateLoadAndRegisterRead(topicAggregateId, unitOfWork);
+    public void deleteTopic(DeleteTopicCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        Topic oldTopic = (Topic) unitOfWorkService.aggregateLoadAndRegisterRead(command.getTopicAggregateId(), unitOfWork);
         Topic newTopic = topicFactory.createTopicCopy(oldTopic);
 
         newTopic.remove();

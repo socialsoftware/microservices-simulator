@@ -10,7 +10,7 @@
     </parent>
     <groupId>pt.ulisboa.tecnico.socialsoftware</groupId>
     <artifactId>QuizzesFull2</artifactId>
-    <version>3.2.0-SNAPSHOT</version>
+    <version>3.3.0-SNAPSHOT</version>
     <name>QuizzesFull2</name>
     <description>QuizzesFull2</description>
     <properties>
@@ -122,7 +122,7 @@
         <dependency>
             <groupId>pt.ulisboa.tecnico.socialsoftware</groupId>
             <artifactId>MicroservicesSimulator</artifactId>
-            <version>3.2.0-SNAPSHOT</version>
+            <version>3.3.0-SNAPSHOT</version>
         </dependency>
 
         <!-- Test-scoped Groovy dependencies (runtime in simulator, test here) -->

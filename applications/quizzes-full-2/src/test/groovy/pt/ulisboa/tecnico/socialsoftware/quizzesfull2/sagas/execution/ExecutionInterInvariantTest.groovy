@@ -7,6 +7,8 @@ import org.springframework.context.annotation.Import
 import org.springframework.transaction.annotation.Transactional
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.BeanConfigurationSagas
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.QuizzesFull2SpockTest
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.ServiceMapping
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.execution.GetExecutionByIdCommand
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.domain.QuizzesFull2DomainConstants
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.execution.aggregate.ExecutionStudentDto
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.execution.notification.handling.ExecutionEventHandling
@@ -168,8 +170,8 @@ class ExecutionInterInvariantTest extends QuizzesFull2SpockTest {
 
         then: 'the student is gone from the roster while the execution itself survives'
         studentOf(executionAggregateId, studentAggregateId) == null
-        executionService.getExecutionById(executionAggregateId,
-                unitOfWorkService.createUnitOfWork("check")).students.isEmpty()
+        executionService.getExecutionById(new GetExecutionByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.EXECUTION.serviceName, executionAggregateId)).students.isEmpty()
     }
 
     def "execution ignores a DeleteUserEvent for another enrolled student"() {
@@ -237,8 +239,8 @@ class ExecutionInterInvariantTest extends QuizzesFull2SpockTest {
     }
 
     private executionOf(Integer executionAggregateId) {
-        return executionService.getExecutionById(executionAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        return executionService.getExecutionById(new GetExecutionByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.EXECUTION.serviceName, executionAggregateId))
     }
 
     // A student fixture is a created user plus an activation, and that activation's event outranks the
@@ -249,8 +251,8 @@ class ExecutionInterInvariantTest extends QuizzesFull2SpockTest {
     }
 
     private ExecutionStudentDto studentOf(Integer executionAggregateId, Integer userAggregateId) {
-        return executionService.getExecutionById(executionAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        return executionService.getExecutionById(new GetExecutionByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.EXECUTION.serviceName, executionAggregateId))
                 .students.find { it.userAggregateId == userAggregateId }
     }
 

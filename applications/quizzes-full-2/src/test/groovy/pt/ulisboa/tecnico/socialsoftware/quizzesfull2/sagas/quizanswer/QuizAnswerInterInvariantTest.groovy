@@ -8,6 +8,8 @@ import org.springframework.transaction.annotation.Transactional
 import pt.ulisboa.tecnico.socialsoftware.ms.exception.SimulatorException
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.BeanConfigurationSagas
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.QuizzesFull2SpockTest
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.ServiceMapping
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.quizanswer.GetQuizAnswerByIdCommand
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.domain.QuizzesFull2DomainConstants
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.quizanswer.aggregate.QuestionAnswerDto
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.quizanswer.aggregate.sagas.SagaQuizAnswer
@@ -344,8 +346,9 @@ class QuizAnswerInterInvariantTest extends QuizzesFull2SpockTest {
     }
 
     private quizAnswerOf(Integer quizAnswerAggregateId) {
-        return quizAnswerService.getQuizAnswerById(quizAnswerAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        return quizAnswerService.getQuizAnswerById(new GetQuizAnswerByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.QUIZ_ANSWER.serviceName,
+                quizAnswerAggregateId))
     }
 
     @TestConfiguration

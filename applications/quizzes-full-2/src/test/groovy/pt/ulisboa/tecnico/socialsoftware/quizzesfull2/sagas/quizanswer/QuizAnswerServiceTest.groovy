@@ -9,6 +9,16 @@ import pt.ulisboa.tecnico.socialsoftware.ms.exception.SimulatorException
 import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventService
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.BeanConfigurationSagas
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.QuizzesFull2SpockTest
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.ServiceMapping
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.execution.GetExecutionByIdCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.question.GetQuestionByIdCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.quiz.GetQuizByIdCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.quizanswer.AnswerQuestionCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.quizanswer.ConcludeQuizCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.quizanswer.CreateQuizAnswerCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.quizanswer.GetQuizAnswerByIdCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.quizanswer.GetQuizAnswerForStudentAndQuizCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.user.GetUserByIdCommand
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.QuizAnswerQuestionAnswerEvent
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.exception.QuizzesFull2ErrorMessage
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.exception.QuizzesFull2Exception
@@ -44,8 +54,9 @@ class QuizAnswerServiceTest extends QuizzesFull2SpockTest {
 
         when:
         flushAndClear()
-        def result = quizAnswerService.getQuizAnswerById(quizAnswerAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def result = quizAnswerService.getQuizAnswerById(new GetQuizAnswerByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.QUIZ_ANSWER.serviceName,
+                quizAnswerAggregateId))
 
         then:
         result.aggregateId == quizAnswerAggregateId
@@ -66,8 +77,9 @@ class QuizAnswerServiceTest extends QuizzesFull2SpockTest {
     def "getQuizAnswerById: unknown aggregate id is not found"() {
         // Spec: plan.md §7 QuizAnswer — Path A (aggregateLoadAndRegisterRead)
         when:
-        quizAnswerService.getQuizAnswerById(NONEXISTENT_AGGREGATE_ID,
-                unitOfWorkService.createUnitOfWork("check"))
+        quizAnswerService.getQuizAnswerById(new GetQuizAnswerByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.QUIZ_ANSWER.serviceName,
+                NONEXISTENT_AGGREGATE_ID))
 
         then:
         thrown(SimulatorException)
@@ -84,8 +96,9 @@ class QuizAnswerServiceTest extends QuizzesFull2SpockTest {
 
         when:
         flushAndClear()
-        def result = quizAnswerService.getQuizAnswerForStudentAndQuiz(userAggregateId, quizAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def result = quizAnswerService.getQuizAnswerForStudentAndQuiz(new GetQuizAnswerForStudentAndQuizCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.QUIZ_ANSWER.serviceName,
+                userAggregateId, quizAggregateId))
 
         then:
         result.aggregateId == quizAnswerAggregateId
@@ -109,8 +122,9 @@ class QuizAnswerServiceTest extends QuizzesFull2SpockTest {
 
         when:
         flushAndClear()
-        def result = quizAnswerService.getQuizAnswerForStudentAndQuiz(userAggregateId, quizAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def result = quizAnswerService.getQuizAnswerForStudentAndQuiz(new GetQuizAnswerForStudentAndQuizCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.QUIZ_ANSWER.serviceName,
+                userAggregateId, quizAggregateId))
 
         then:
         result.aggregateId == quizAnswerAggregateId
@@ -129,8 +143,9 @@ class QuizAnswerServiceTest extends QuizzesFull2SpockTest {
 
         when:
         flushAndClear()
-        def result = quizAnswerService.getQuizAnswerForStudentAndQuiz(userAggregateId, quizAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def result = quizAnswerService.getQuizAnswerForStudentAndQuiz(new GetQuizAnswerForStudentAndQuizCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.QUIZ_ANSWER.serviceName,
+                userAggregateId, quizAggregateId))
 
         then:
         result.aggregateId == quizAnswerAggregateId
@@ -146,8 +161,9 @@ class QuizAnswerServiceTest extends QuizzesFull2SpockTest {
         def quizAggregateId = createQuiz(executionAggregateId)
 
         when:
-        quizAnswerService.getQuizAnswerForStudentAndQuiz(userAggregateId, quizAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        quizAnswerService.getQuizAnswerForStudentAndQuiz(new GetQuizAnswerForStudentAndQuizCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.QUIZ_ANSWER.serviceName,
+                userAggregateId, quizAggregateId))
 
         then:
         def ex = thrown(QuizzesFull2Exception)
@@ -169,14 +185,16 @@ class QuizAnswerServiceTest extends QuizzesFull2SpockTest {
         def executionDto = executionDtoOf(executionAggregateId)
 
         when:
-        def result = quizAnswerService.createQuizAnswer(quizDto, userDto, executionDto,
-                questionAnswerDtosOf(quizDto), unitOfWorkService.createUnitOfWork("createQuizAnswer"))
+        def result = quizAnswerService.createQuizAnswer(new CreateQuizAnswerCommand(
+                unitOfWorkService.createUnitOfWork("createQuizAnswer"), ServiceMapping.QUIZ_ANSWER.serviceName,
+                quizDto, userDto, executionDto, questionAnswerDtosOf(quizDto)))
 
         then: 'read back off a cleared persistence context, through a fresh UnitOfWork'
         result.aggregateId != null
         flushAndClear()
-        def readBack = quizAnswerService.getQuizAnswerById(result.aggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = quizAnswerService.getQuizAnswerById(new GetQuizAnswerByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.QUIZ_ANSWER.serviceName,
+                result.aggregateId))
         readBack.creationDate != null
         readBack.answerDate != null
         !readBack.completed
@@ -204,9 +222,9 @@ class QuizAnswerServiceTest extends QuizzesFull2SpockTest {
         createQuizAnswer(quizAggregateId, userAggregateId, executionAggregateId)
 
         when:
-        quizAnswerService.createQuizAnswer(quizDtoOf(quizAggregateId), userDtoOf(userAggregateId),
-                executionDtoOf(executionAggregateId), [],
-                unitOfWorkService.createUnitOfWork("createQuizAnswer"))
+        quizAnswerService.createQuizAnswer(new CreateQuizAnswerCommand(
+                unitOfWorkService.createUnitOfWork("createQuizAnswer"), ServiceMapping.QUIZ_ANSWER.serviceName,
+                quizDtoOf(quizAggregateId), userDtoOf(userAggregateId), executionDtoOf(executionAggregateId), []))
 
         then:
         def ex = thrown(QuizzesFull2Exception)
@@ -223,9 +241,9 @@ class QuizAnswerServiceTest extends QuizzesFull2SpockTest {
         def quizAggregateId = createQuiz(quizExecutionAggregateId)
 
         when:
-        quizAnswerService.createQuizAnswer(quizDtoOf(quizAggregateId), userDtoOf(userAggregateId),
-                executionDtoOf(otherExecutionAggregateId), [],
-                unitOfWorkService.createUnitOfWork("createQuizAnswer"))
+        quizAnswerService.createQuizAnswer(new CreateQuizAnswerCommand(
+                unitOfWorkService.createUnitOfWork("createQuizAnswer"), ServiceMapping.QUIZ_ANSWER.serviceName,
+                quizDtoOf(quizAggregateId), userDtoOf(userAggregateId), executionDtoOf(otherExecutionAggregateId), []))
 
         then:
         def ex = thrown(QuizzesFull2Exception)
@@ -239,14 +257,17 @@ class QuizAnswerServiceTest extends QuizzesFull2SpockTest {
         def fixture = answerableQuizAnswer()
 
         when:
-        quizAnswerService.answerQuestion(fixture.quizAnswerAggregateId, fixture.questionAggregateId,
+        quizAnswerService.answerQuestion(new AnswerQuestionCommand(
+                unitOfWorkService.createUnitOfWork("answerQuestion"), ServiceMapping.QUIZ_ANSWER.serviceName,
+                fixture.quizAnswerAggregateId, fixture.questionAggregateId,
                 QUESTION_ANSWER_OPTION_SEQUENCE_CHOICE, QUESTION_ANSWER_CORRECT_OPTION_KEY,
-                QUESTION_ANSWER_TIME_TAKEN, unitOfWorkService.createUnitOfWork("answerQuestion"))
+                QUESTION_ANSWER_TIME_TAKEN))
 
         then: 'read back off a cleared persistence context, through a fresh UnitOfWork'
         flushAndClear()
-        def readBack = quizAnswerService.getQuizAnswerById(fixture.quizAnswerAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = quizAnswerService.getQuizAnswerById(new GetQuizAnswerByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.QUIZ_ANSWER.serviceName,
+                fixture.quizAnswerAggregateId))
         readBack.questionAnswers.size() == 1
         readBack.questionAnswers[0].questionAggregateId == fixture.questionAggregateId
         readBack.questionAnswers[0].optionSequenceChoice == QUESTION_ANSWER_OPTION_SEQUENCE_CHOICE
@@ -262,14 +283,17 @@ class QuizAnswerServiceTest extends QuizzesFull2SpockTest {
         def fixture = answerableQuizAnswer()
 
         when:
-        quizAnswerService.answerQuestion(fixture.quizAnswerAggregateId, fixture.questionAggregateId,
+        quizAnswerService.answerQuestion(new AnswerQuestionCommand(
+                unitOfWorkService.createUnitOfWork("answerQuestion"), ServiceMapping.QUIZ_ANSWER.serviceName,
+                fixture.quizAnswerAggregateId, fixture.questionAggregateId,
                 QUESTION_ANSWER_OPTION_SEQUENCE_CHOICE, QUESTION_ANSWER_WRONG_OPTION_KEY,
-                QUESTION_ANSWER_TIME_TAKEN, unitOfWorkService.createUnitOfWork("answerQuestion"))
+                QUESTION_ANSWER_TIME_TAKEN))
 
         then: 'read back off a cleared persistence context, through a fresh UnitOfWork'
         flushAndClear()
-        def readBack = quizAnswerService.getQuizAnswerById(fixture.quizAnswerAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = quizAnswerService.getQuizAnswerById(new GetQuizAnswerByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.QUIZ_ANSWER.serviceName,
+                fixture.quizAnswerAggregateId))
         readBack.questionAnswers[0].optionKey == QUESTION_ANSWER_WRONG_OPTION_KEY
         !readBack.questionAnswers[0].correct
     }
@@ -281,9 +305,11 @@ class QuizAnswerServiceTest extends QuizzesFull2SpockTest {
         def fixture = answerableQuizAnswer()
 
         when:
-        quizAnswerService.answerQuestion(fixture.quizAnswerAggregateId, NONEXISTENT_QUESTION_AGGREGATE_ID,
+        quizAnswerService.answerQuestion(new AnswerQuestionCommand(
+                unitOfWorkService.createUnitOfWork("answerQuestion"), ServiceMapping.QUIZ_ANSWER.serviceName,
+                fixture.quizAnswerAggregateId, NONEXISTENT_QUESTION_AGGREGATE_ID,
                 QUESTION_ANSWER_OPTION_SEQUENCE_CHOICE, QUESTION_ANSWER_CORRECT_OPTION_KEY,
-                QUESTION_ANSWER_TIME_TAKEN, unitOfWorkService.createUnitOfWork("answerQuestion"))
+                QUESTION_ANSWER_TIME_TAKEN))
 
         then:
         def ex = thrown(QuizzesFull2Exception)
@@ -293,9 +319,11 @@ class QuizAnswerServiceTest extends QuizzesFull2SpockTest {
     def "answerQuestion: unknown aggregate id is not found"() {
         // Spec: plan.md §7 QuizAnswer — Path A (aggregateLoadAndRegisterRead)
         when:
-        quizAnswerService.answerQuestion(NONEXISTENT_AGGREGATE_ID, QUESTION_ANSWER_QUESTION_AGGREGATE_ID,
+        quizAnswerService.answerQuestion(new AnswerQuestionCommand(
+                unitOfWorkService.createUnitOfWork("answerQuestion"), ServiceMapping.QUIZ_ANSWER.serviceName,
+                NONEXISTENT_AGGREGATE_ID, QUESTION_ANSWER_QUESTION_AGGREGATE_ID,
                 QUESTION_ANSWER_OPTION_SEQUENCE_CHOICE, QUESTION_ANSWER_CORRECT_OPTION_KEY,
-                QUESTION_ANSWER_TIME_TAKEN, unitOfWorkService.createUnitOfWork("answerQuestion"))
+                QUESTION_ANSWER_TIME_TAKEN))
 
         then:
         thrown(SimulatorException)
@@ -311,21 +339,22 @@ class QuizAnswerServiceTest extends QuizzesFull2SpockTest {
         def quizAnswerAggregateId = createQuizAnswer(quizAggregateId, userAggregateId, executionAggregateId)
 
         when:
-        quizAnswerService.concludeQuiz(quizAnswerAggregateId,
-                unitOfWorkService.createUnitOfWork("concludeQuiz"))
+        quizAnswerService.concludeQuiz(new ConcludeQuizCommand(unitOfWorkService.createUnitOfWork("concludeQuiz"),
+                ServiceMapping.QUIZ_ANSWER.serviceName, quizAnswerAggregateId))
 
         then: 'read back off a cleared persistence context, through a fresh UnitOfWork'
         flushAndClear()
-        def readBack = quizAnswerService.getQuizAnswerById(quizAnswerAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = quizAnswerService.getQuizAnswerById(new GetQuizAnswerByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"), ServiceMapping.QUIZ_ANSWER.serviceName,
+                quizAnswerAggregateId))
         readBack.completed
     }
 
     def "concludeQuiz: unknown aggregate id is not found"() {
         // Spec: plan.md §7 QuizAnswer — Path A (aggregateLoadAndRegisterRead)
         when:
-        quizAnswerService.concludeQuiz(NONEXISTENT_AGGREGATE_ID,
-                unitOfWorkService.createUnitOfWork("concludeQuiz"))
+        quizAnswerService.concludeQuiz(new ConcludeQuizCommand(unitOfWorkService.createUnitOfWork("concludeQuiz"),
+                ServiceMapping.QUIZ_ANSWER.serviceName, NONEXISTENT_AGGREGATE_ID))
 
         then:
         thrown(SimulatorException)
@@ -337,9 +366,11 @@ class QuizAnswerServiceTest extends QuizzesFull2SpockTest {
         def fixture = answerableQuizAnswer()
 
         when:
-        quizAnswerService.answerQuestion(fixture.quizAnswerAggregateId, fixture.questionAggregateId,
+        quizAnswerService.answerQuestion(new AnswerQuestionCommand(
+                unitOfWorkService.createUnitOfWork("answerQuestion"), ServiceMapping.QUIZ_ANSWER.serviceName,
+                fixture.quizAnswerAggregateId, fixture.questionAggregateId,
                 QUESTION_ANSWER_OPTION_SEQUENCE_CHOICE, QUESTION_ANSWER_CORRECT_OPTION_KEY,
-                QUESTION_ANSWER_TIME_TAKEN, unitOfWorkService.createUnitOfWork("answerQuestion"))
+                QUESTION_ANSWER_TIME_TAKEN))
 
         then:
         def events = eventService.getAllEvents().findAll { it instanceof QuizAnswerQuestionAnswerEvent }
@@ -365,8 +396,8 @@ class QuizAnswerServiceTest extends QuizzesFull2SpockTest {
         def countBefore = eventService.getAllEvents().size()
 
         when:
-        quizAnswerService.concludeQuiz(quizAnswerAggregateId,
-                unitOfWorkService.createUnitOfWork("concludeQuiz"))
+        quizAnswerService.concludeQuiz(new ConcludeQuizCommand(unitOfWorkService.createUnitOfWork("concludeQuiz"),
+                ServiceMapping.QUIZ_ANSWER.serviceName, quizAnswerAggregateId))
 
         then:
         eventService.getAllEvents().size() == countBefore
@@ -386,24 +417,28 @@ class QuizAnswerServiceTest extends QuizzesFull2SpockTest {
     }
 
     private QuizDto quizDtoOf(Integer quizAggregateId) {
-        return quizService.getQuizById(quizAggregateId, unitOfWorkService.createUnitOfWork("fixture"))
+        return quizService.getQuizById(new GetQuizByIdCommand(unitOfWorkService.createUnitOfWork("fixture"),
+                ServiceMapping.QUIZ.serviceName, quizAggregateId))
     }
 
     private UserDto userDtoOf(Integer userAggregateId) {
-        return userService.getUserById(userAggregateId, unitOfWorkService.createUnitOfWork("fixture"))
+        return userService.getUserById(new GetUserByIdCommand(unitOfWorkService.createUnitOfWork("fixture"),
+                ServiceMapping.USER.serviceName, userAggregateId))
     }
 
     private ExecutionDto executionDtoOf(Integer executionAggregateId) {
-        return executionService.getExecutionById(executionAggregateId,
-                unitOfWorkService.createUnitOfWork("fixture"))
+        return executionService.getExecutionById(new GetExecutionByIdCommand(
+                unitOfWorkService.createUnitOfWork("fixture"), ServiceMapping.EXECUTION.serviceName,
+                executionAggregateId))
     }
 
     // Mirrors what CreateQuizAnswerFunctionalitySagas assembles, since a direct service call receives the
     // seeds rather than fetching them.
     private List<QuestionAnswerDto> questionAnswerDtosOf(QuizDto quizDto) {
         return quizDto.questions.collect { quizQuestion ->
-            def questionDto = questionService.getQuestionById(quizQuestion.questionAggregateId,
-                    unitOfWorkService.createUnitOfWork("fixture"))
+            def questionDto = questionService.getQuestionById(new GetQuestionByIdCommand(
+                    unitOfWorkService.createUnitOfWork("fixture"), ServiceMapping.QUESTION.serviceName,
+                    quizQuestion.questionAggregateId))
             def questionAnswerDto = new QuestionAnswerDto()
             questionAnswerDto.setQuestionAggregateId(questionDto.aggregateId)
             questionAnswerDto.setQuestionVersion(questionDto.version)

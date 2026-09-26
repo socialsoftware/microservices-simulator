@@ -10,6 +10,15 @@ import pt.ulisboa.tecnico.socialsoftware.ms.exception.SimulatorException
 import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventService
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.BeanConfigurationSagas
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.QuizzesFull2SpockTest
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.ServiceMapping
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.user.ActivateUserCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.user.AnonymizeUserCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.user.CreateUserCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.user.DeleteUserCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.user.GetStudentsCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.user.GetTeachersCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.user.GetUserByIdCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.user.UpdateUserNameCommand
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.ActivateUserEvent
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.AnonymizeStudentEvent
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.DeleteUserEvent
@@ -36,8 +45,8 @@ class UserServiceTest extends QuizzesFull2SpockTest {
 
         when:
         flushAndClear()
-        def result = userService.getUserById(userAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def result = userService.getUserById(new GetUserByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.USER.serviceName, userAggregateId))
 
         then:
         result.aggregateId == userAggregateId
@@ -51,8 +60,8 @@ class UserServiceTest extends QuizzesFull2SpockTest {
     def "getUserById: unknown aggregate id is not found"() {
         // Spec: plan.md §2 User — GetUserById(userAggregateId); Path A (aggregateLoadAndRegisterRead)
         when:
-        userService.getUserById(NONEXISTENT_AGGREGATE_ID,
-                unitOfWorkService.createUnitOfWork("check"))
+        userService.getUserById(new GetUserByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.USER.serviceName, NONEXISTENT_AGGREGATE_ID))
 
         then:
         thrown(SimulatorException)
@@ -68,7 +77,8 @@ class UserServiceTest extends QuizzesFull2SpockTest {
 
         when:
         flushAndClear()
-        def result = userService.getStudents(unitOfWorkService.createUnitOfWork("check"))
+        def result = userService.getStudents(new GetStudentsCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.USER.serviceName))
 
         then:
         result.size() == 2
@@ -90,7 +100,8 @@ class UserServiceTest extends QuizzesFull2SpockTest {
 
         when:
         flushAndClear()
-        def result = userService.getStudents(unitOfWorkService.createUnitOfWork("check"))
+        def result = userService.getStudents(new GetStudentsCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.USER.serviceName))
 
         then:
         result.isEmpty()
@@ -105,7 +116,8 @@ class UserServiceTest extends QuizzesFull2SpockTest {
 
         when:
         flushAndClear()
-        def result = userService.getTeachers(unitOfWorkService.createUnitOfWork("check"))
+        def result = userService.getTeachers(new GetTeachersCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.USER.serviceName))
 
         then:
         result.size() == 1
@@ -122,7 +134,8 @@ class UserServiceTest extends QuizzesFull2SpockTest {
 
         when:
         flushAndClear()
-        def result = userService.getTeachers(unitOfWorkService.createUnitOfWork("check"))
+        def result = userService.getTeachers(new GetTeachersCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.USER.serviceName))
 
         then:
         result.isEmpty()
@@ -137,14 +150,14 @@ class UserServiceTest extends QuizzesFull2SpockTest {
         userDto.setRole(Role.TEACHER)
 
         when:
-        def created = userService.createUser(userDto,
-                unitOfWorkService.createUnitOfWork("createUser"))
+        def created = userService.createUser(new CreateUserCommand(unitOfWorkService.createUnitOfWork("createUser"),
+                ServiceMapping.USER.serviceName, userDto))
 
         then: 'read back off a cleared persistence context, through a fresh UnitOfWork'
         created.aggregateId != null
         flushAndClear()
-        def readBack = userService.getUserById(created.aggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = userService.getUserById(new GetUserByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.USER.serviceName, created.aggregateId))
         readBack.aggregateId == created.aggregateId
         readBack.name == "Carol Reed"
         readBack.username == "carol"
@@ -166,20 +179,20 @@ class UserServiceTest extends QuizzesFull2SpockTest {
         secondDto.setRole(Role.TEACHER)
 
         when:
-        def first = userService.createUser(firstDto,
-                unitOfWorkService.createUnitOfWork("createUser"))
-        def second = userService.createUser(secondDto,
-                unitOfWorkService.createUnitOfWork("createUser"))
+        def first = userService.createUser(new CreateUserCommand(unitOfWorkService.createUnitOfWork("createUser"),
+                ServiceMapping.USER.serviceName, firstDto))
+        def second = userService.createUser(new CreateUserCommand(unitOfWorkService.createUnitOfWork("createUser"),
+                ServiceMapping.USER.serviceName, secondDto))
 
         then: 'read back off a cleared persistence context, through a fresh UnitOfWork'
         first.aggregateId != second.aggregateId
         flushAndClear()
-        def readBackFirst = userService.getUserById(first.aggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBackFirst = userService.getUserById(new GetUserByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.USER.serviceName, first.aggregateId))
         readBackFirst.username == USER_USERNAME
         readBackFirst.role == Role.STUDENT
-        def readBackSecond = userService.getUserById(second.aggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBackSecond = userService.getUserById(new GetUserByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.USER.serviceName, second.aggregateId))
         readBackSecond.username == "carol"
         readBackSecond.role == Role.TEACHER
     }
@@ -190,13 +203,13 @@ class UserServiceTest extends QuizzesFull2SpockTest {
         def userAggregateId = createUser()
 
         when:
-        userService.activateUser(userAggregateId,
-                unitOfWorkService.createUnitOfWork("activateUser"))
+        userService.activateUser(new ActivateUserCommand(unitOfWorkService.createUnitOfWork("activateUser"),
+                ServiceMapping.USER.serviceName, userAggregateId))
 
         then: 'read back off a cleared persistence context, through a fresh UnitOfWork'
         flushAndClear()
-        def readBack = userService.getUserById(userAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = userService.getUserById(new GetUserByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.USER.serviceName, userAggregateId))
         readBack.active
         readBack.name == USER_NAME
         readBack.username == USER_USERNAME
@@ -206,8 +219,8 @@ class UserServiceTest extends QuizzesFull2SpockTest {
     def "activateUser: unknown aggregate id is not found"() {
         // Spec: plan.md §2 User — ActivateUser(userAggregateId); Path A (aggregateLoadAndRegisterRead)
         when:
-        userService.activateUser(NONEXISTENT_AGGREGATE_ID,
-                unitOfWorkService.createUnitOfWork("activateUser"))
+        userService.activateUser(new ActivateUserCommand(unitOfWorkService.createUnitOfWork("activateUser"),
+                ServiceMapping.USER.serviceName, NONEXISTENT_AGGREGATE_ID))
 
         then:
         thrown(SimulatorException)
@@ -219,8 +232,8 @@ class UserServiceTest extends QuizzesFull2SpockTest {
         def userAggregateId = createUser()
 
         when:
-        userService.activateUser(userAggregateId,
-                unitOfWorkService.createUnitOfWork("activateUser"))
+        userService.activateUser(new ActivateUserCommand(unitOfWorkService.createUnitOfWork("activateUser"),
+                ServiceMapping.USER.serviceName, userAggregateId))
 
         then:
         def events = eventService.getAllEvents().findAll { it instanceof ActivateUserEvent }
@@ -237,13 +250,13 @@ class UserServiceTest extends QuizzesFull2SpockTest {
         def userAggregateId = createUser()
 
         when:
-        userService.updateUserName(userAggregateId, "Alice Smithson",
-                unitOfWorkService.createUnitOfWork("updateUserName"))
+        userService.updateUserName(new UpdateUserNameCommand(unitOfWorkService.createUnitOfWork("updateUserName"),
+                ServiceMapping.USER.serviceName, userAggregateId, "Alice Smithson"))
 
         then: 'read back off a cleared persistence context, through a fresh UnitOfWork'
         flushAndClear()
-        def readBack = userService.getUserById(userAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = userService.getUserById(new GetUserByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.USER.serviceName, userAggregateId))
         readBack.name == "Alice Smithson"
         readBack.username == USER_USERNAME
         readBack.role == USER_ROLE
@@ -253,8 +266,8 @@ class UserServiceTest extends QuizzesFull2SpockTest {
     def "updateUserName: unknown aggregate id is not found"() {
         // Spec: plan.md §2 User — UpdateUserName(userAggregateId, name); Path A (aggregateLoadAndRegisterRead)
         when:
-        userService.updateUserName(NONEXISTENT_AGGREGATE_ID, "Alice Smithson",
-                unitOfWorkService.createUnitOfWork("updateUserName"))
+        userService.updateUserName(new UpdateUserNameCommand(unitOfWorkService.createUnitOfWork("updateUserName"),
+                ServiceMapping.USER.serviceName, NONEXISTENT_AGGREGATE_ID, "Alice Smithson"))
 
         then:
         thrown(SimulatorException)
@@ -266,8 +279,8 @@ class UserServiceTest extends QuizzesFull2SpockTest {
         def userAggregateId = createUser()
 
         when:
-        userService.updateUserName(userAggregateId, "Alice Smithson",
-                unitOfWorkService.createUnitOfWork("updateUserName"))
+        userService.updateUserName(new UpdateUserNameCommand(unitOfWorkService.createUnitOfWork("updateUserName"),
+                ServiceMapping.USER.serviceName, userAggregateId, "Alice Smithson"))
 
         then:
         def events = eventService.getAllEvents().findAll { it instanceof UpdateStudentNameEvent }
@@ -288,7 +301,8 @@ class UserServiceTest extends QuizzesFull2SpockTest {
         userDto.setRole(Role.TEACHER)
 
         when:
-        userService.createUser(userDto, unitOfWorkService.createUnitOfWork("createUser"))
+        userService.createUser(new CreateUserCommand(unitOfWorkService.createUnitOfWork("createUser"),
+                ServiceMapping.USER.serviceName, userDto))
 
         then:
         eventService.getAllEvents().size() == countBefore
@@ -300,13 +314,13 @@ class UserServiceTest extends QuizzesFull2SpockTest {
         def userAggregateId = createUser()
 
         when:
-        userService.anonymizeUser(userAggregateId,
-                unitOfWorkService.createUnitOfWork("anonymizeUser"))
+        userService.anonymizeUser(new AnonymizeUserCommand(unitOfWorkService.createUnitOfWork("anonymizeUser"),
+                ServiceMapping.USER.serviceName, userAggregateId))
 
         then: 'read back off a cleared persistence context, through a fresh UnitOfWork'
         flushAndClear()
-        def readBack = userService.getUserById(userAggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = userService.getUserById(new GetUserByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.USER.serviceName, userAggregateId))
         readBack.name == QuizzesFull2DomainConstants.ANONYMOUS
         readBack.username == QuizzesFull2DomainConstants.ANONYMOUS
         readBack.role == USER_ROLE
@@ -316,8 +330,8 @@ class UserServiceTest extends QuizzesFull2SpockTest {
     def "anonymizeUser: unknown aggregate id is not found"() {
         // Spec: plan.md §2 User — AnonymizeUser(userAggregateId); Path A (aggregateLoadAndRegisterRead)
         when:
-        userService.anonymizeUser(NONEXISTENT_AGGREGATE_ID,
-                unitOfWorkService.createUnitOfWork("anonymizeUser"))
+        userService.anonymizeUser(new AnonymizeUserCommand(unitOfWorkService.createUnitOfWork("anonymizeUser"),
+                ServiceMapping.USER.serviceName, NONEXISTENT_AGGREGATE_ID))
 
         then:
         thrown(SimulatorException)
@@ -329,8 +343,8 @@ class UserServiceTest extends QuizzesFull2SpockTest {
         def userAggregateId = createUser()
 
         when:
-        userService.anonymizeUser(userAggregateId,
-                unitOfWorkService.createUnitOfWork("anonymizeUser"))
+        userService.anonymizeUser(new AnonymizeUserCommand(unitOfWorkService.createUnitOfWork("anonymizeUser"),
+                ServiceMapping.USER.serviceName, userAggregateId))
 
         then:
         def events = eventService.getAllEvents().findAll { it instanceof AnonymizeStudentEvent }
@@ -347,12 +361,12 @@ class UserServiceTest extends QuizzesFull2SpockTest {
         // the P1 USER_DELETED_STATE predicate holds
         given: 'an active user, so active = false is a change this operation makes'
         def userAggregateId = createUser()
-        userService.activateUser(userAggregateId,
-                unitOfWorkService.createUnitOfWork("activateUser"))
+        userService.activateUser(new ActivateUserCommand(unitOfWorkService.createUnitOfWork("activateUser"),
+                ServiceMapping.USER.serviceName, userAggregateId))
 
         when:
-        userService.deleteUser(userAggregateId,
-                unitOfWorkService.createUnitOfWork("deleteUser"))
+        userService.deleteUser(new DeleteUserCommand(unitOfWorkService.createUnitOfWork("deleteUser"),
+                ServiceMapping.USER.serviceName, userAggregateId))
 
         then: 'read back off a cleared persistence context, through the deleted-version load path'
         flushAndClear()
@@ -368,12 +382,13 @@ class UserServiceTest extends QuizzesFull2SpockTest {
         // Spec: plan.md §2 User — DeleteUser(userAggregateId) soft-deletes the account
         given:
         def userAggregateId = createUser()
-        userService.deleteUser(userAggregateId,
-                unitOfWorkService.createUnitOfWork("deleteUser"))
+        userService.deleteUser(new DeleteUserCommand(unitOfWorkService.createUnitOfWork("deleteUser"),
+                ServiceMapping.USER.serviceName, userAggregateId))
 
         when:
         flushAndClear()
-        userService.getUserById(userAggregateId, unitOfWorkService.createUnitOfWork("check"))
+        userService.getUserById(new GetUserByIdCommand(unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.USER.serviceName, userAggregateId))
 
         then:
         thrown(SimulatorException)
@@ -382,8 +397,8 @@ class UserServiceTest extends QuizzesFull2SpockTest {
     def "deleteUser: unknown aggregate id is not found"() {
         // Spec: plan.md §2 User — DeleteUser(userAggregateId); Path A (aggregateLoadAndRegisterRead)
         when:
-        userService.deleteUser(NONEXISTENT_AGGREGATE_ID,
-                unitOfWorkService.createUnitOfWork("deleteUser"))
+        userService.deleteUser(new DeleteUserCommand(unitOfWorkService.createUnitOfWork("deleteUser"),
+                ServiceMapping.USER.serviceName, NONEXISTENT_AGGREGATE_ID))
 
         then:
         thrown(SimulatorException)
@@ -395,8 +410,8 @@ class UserServiceTest extends QuizzesFull2SpockTest {
         def userAggregateId = createUser()
 
         when:
-        userService.deleteUser(userAggregateId,
-                unitOfWorkService.createUnitOfWork("deleteUser"))
+        userService.deleteUser(new DeleteUserCommand(unitOfWorkService.createUnitOfWork("deleteUser"),
+                ServiceMapping.USER.serviceName, userAggregateId))
 
         then:
         def events = eventService.getAllEvents().findAll { it instanceof DeleteUserEvent }
