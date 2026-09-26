@@ -21,6 +21,8 @@ public class StreamCommandChannelRegistrar implements BeanDefinitionRegistryPost
 
     private static final Logger logger = Logger.getLogger(StreamCommandChannelRegistrar.class.getName());
 
+    private static final String CHANNEL_SUFFIX = "ServiceCommandChannel";
+
     private Environment environment;
 
     @Override
@@ -30,33 +32,34 @@ public class StreamCommandChannelRegistrar implements BeanDefinitionRegistryPost
 
     @Override
     public void postProcessBeanDefinitionRegistry(BeanDefinitionRegistry registry) throws BeansException {
-        // Command handling is now discovered reflectively from @CommandHandler methods, which are
-        // only visible once singletons exist — far later than this post-processor runs. A stream
-        // deployment hosts exactly one service per application anyway, so the inbound channel is
-        // derived from the application name (matching the `<name>ServiceCommandChannel` bean that
-        // the per-service YAML lists under spring.cloud.function.definition).
-        // NOTE: stream is not exercised by the test suites; revisit before relying on it.
-        String appName = environment.getProperty("spring.application.name");
-        if (appName == null || appName.isEmpty()) {
-            logger.warning("spring.application.name is not set; no stream command channel registered");
+        // @CommandHandler methods are only discoverable once singletons exist, far later than this
+        // post-processor runs, so the services this process hosts cannot be read from the handlers.
+        // The function definition already lists them: every `<service>ServiceCommandChannel` entry
+        // is an inbound channel the configuration expects to bind. A distributed deployment lists
+        // its one service; the centralized one lists every service it hosts.
+        String definition = environment.getProperty("spring.cloud.function.definition");
+        if (definition == null || definition.isBlank()) {
+            logger.warning("spring.cloud.function.definition is not set; no stream command channel registered");
             return;
         }
 
-        String channelBeanName = appName + "ServiceCommandChannel";
-        if (registry.containsBeanDefinition(channelBeanName)) {
-            return;
+        for (String functionName : definition.split(";")) {
+            String channelBeanName = functionName.trim();
+            if (!channelBeanName.endsWith(CHANNEL_SUFFIX) || registry.containsBeanDefinition(channelBeanName)) {
+                continue;
+            }
+
+            logger.info("Auto-registering stream command channel: " + channelBeanName);
+
+            RootBeanDefinition channelDef = new RootBeanDefinition();
+            channelDef.setTargetType(ResolvableType.forClassWithGenerics(Consumer.class, Message.class));
+            channelDef.setInstanceSupplier(() -> {
+                StreamCommandService service = ((ConfigurableListableBeanFactory) registry)
+                        .getBean(StreamCommandService.class);
+                return (Consumer<Message<?>>) service::send;
+            });
+            registry.registerBeanDefinition(channelBeanName, channelDef);
         }
-
-        logger.info("Auto-registering stream command channel: " + channelBeanName);
-
-        RootBeanDefinition channelDef = new RootBeanDefinition();
-        channelDef.setTargetType(ResolvableType.forClassWithGenerics(Consumer.class, Message.class));
-        channelDef.setInstanceSupplier(() -> {
-            StreamCommandService service = ((ConfigurableListableBeanFactory) registry)
-                    .getBean(StreamCommandService.class);
-            return (Consumer<Message<?>>) service::send;
-        });
-        registry.registerBeanDefinition(channelBeanName, channelDef);
     }
 
     @Override
