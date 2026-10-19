@@ -1,6 +1,6 @@
 # Service Layer
 
-A `*Service` class holds the business logic for one aggregate type. It is the only class allowed to load, mutate, and persist that aggregate. All service methods are called through the aggregate's `CommandHandler` via `commandGateway`.
+A `*Service` class holds the business logic for one aggregate type. It is the only class allowed to load, mutate, and persist that aggregate. A method that sagas reach via `commandGateway` takes its command and is annotated `@CommandHandler`; a method called only from an event-driven `ByEvent` path takes plain parameters and a `UnitOfWork` (see [`commands.md` § Handling Commands](commands.md#handling-commands-commandhandler)). The patterns below are the first kind.
 
 ---
 
@@ -65,7 +65,7 @@ Never hold a reference to another aggregate's **concrete class** either (R3). A 
 >
 > Two alternatives were considered and rejected. Making the service itself generic
 > (`{Aggregate}Service<U extends UnitOfWork>`) propagates `<U>` into every `Command` and
-> `CommandHandler` signature for zero added safety at the only call site. Adding a non-generic facade
+> handler-method signature for zero added safety at the only call site. Adding a non-generic facade
 > to `simulator/` changes the framework to repair a documentation defect, which is disproportionate.
 
 ---
@@ -85,10 +85,12 @@ Every service method is annotated `@Transactional(isolation = Isolation.SERIALIZ
 Loads the latest version and converts it to a DTO. No mutation, no `registerChanged`.
 
 ```java
+@CommandHandler
 @Transactional(isolation = Isolation.SERIALIZABLE)
-public WarehouseDto getWarehouseById(Integer warehouseAggregateId, UnitOfWork unitOfWork) {
+public WarehouseDto getWarehouseById(GetWarehouseByIdCommand command) {
+    UnitOfWork unitOfWork = command.getUnitOfWork();
     return warehouseFactory.createWarehouseDto(
-            (Warehouse) unitOfWorkService.aggregateLoadAndRegisterRead(warehouseAggregateId, unitOfWork));
+            (Warehouse) unitOfWorkService.aggregateLoadAndRegisterRead(command.getWarehouseAggregateId(), unitOfWork));
 }
 ```
 
@@ -97,8 +99,12 @@ public WarehouseDto getWarehouseById(Integer warehouseAggregateId, UnitOfWork un
 Generates a new aggregate ID, constructs the aggregate via the factory, registers it as changed.
 
 ```java
+@CommandHandler
 @Transactional(isolation = Isolation.SERIALIZABLE)
-public WarehouseDto createWarehouse(WarehouseDto dto, UnitOfWork unitOfWork) {
+public WarehouseDto createWarehouse(CreateWarehouseCommand command) {
+    UnitOfWork unitOfWork = command.getUnitOfWork();
+    WarehouseDto dto = command.getWarehouseDto();
+
     // [P3] uniqueness guard — reads own table, inside @Transactional(SERIALIZABLE)
     Set<Integer> existingIds = warehouseCustomRepository.findWarehouseIdsOfAllNonDeleted();
     for (Integer id : existingIds) {
@@ -122,8 +128,13 @@ public WarehouseDto createWarehouse(WarehouseDto dto, UnitOfWork unitOfWork) {
 Loads the current version, copies it via the factory's `create{Aggregate}Copy` method, applies mutations on the copy, then registers the copy as changed.
 
 ```java
+@CommandHandler
 @Transactional(isolation = Isolation.SERIALIZABLE)
-public void registerShipment(Integer warehouseAggregateId, ShipmentDto shipmentDto, UnitOfWork unitOfWork) {
+public void registerShipment(RegisterShipmentCommand command) {
+    UnitOfWork unitOfWork = command.getUnitOfWork();
+    Integer warehouseAggregateId = command.getWarehouseAggregateId();
+    ShipmentDto shipmentDto = command.getShipmentDto();
+
     // [P3] guard — validates DTO field assembled by preceding saga step
     Warehouse oldWarehouse = (Warehouse) unitOfWorkService.aggregateLoadAndRegisterRead(
             warehouseAggregateId, unitOfWork);
@@ -145,10 +156,12 @@ public void registerShipment(Integer warehouseAggregateId, ShipmentDto shipmentD
 After `registerChanged`, register the event. The event is persisted atomically when the UoW commits.
 
 ```java
+@CommandHandler
 @Transactional(isolation = Isolation.SERIALIZABLE)
-public void removeWarehouse(Integer warehouseAggregateId, UnitOfWork unitOfWork) {
+public void removeWarehouse(RemoveWarehouseCommand command) {
+    UnitOfWork unitOfWork = command.getUnitOfWork();
     Warehouse oldWarehouse = (Warehouse) unitOfWorkService.aggregateLoadAndRegisterRead(
-            warehouseAggregateId, unitOfWork);
+            command.getWarehouseAggregateId(), unitOfWork);
     Warehouse newWarehouse = warehouseFactory.createWarehouseCopy(oldWarehouse);
 
     newWarehouse.remove();   // sets state = DELETED
@@ -161,15 +174,18 @@ public void removeWarehouse(Integer warehouseAggregateId, UnitOfWork unitOfWork)
 
 ### Mutate method with optional sub-collection parameter
 
-When a saga updates an aggregate that contains a sub-collection, but cannot reconstruct the full sub-objects from the DTOs available at that point (e.g. the DTO only carries IDs, not full objects), pass `null` for the sub-collection parameter and guard the setter with an explicit null check:
+When a saga updates an aggregate that contains a sub-collection, but cannot reconstruct the full sub-objects from the DTOs available at that point (e.g. the DTO only carries IDs, not full objects), pass `null` for the command's sub-collection field and guard the setter with an explicit null check:
 
 ```java
+@CommandHandler
 @Transactional(isolation = Isolation.SERIALIZABLE)
-public void updateShipment(Integer shipmentAggregateId, ShipmentDto shipmentDto,
-                           Set<ShipmentItem> shipmentItems,  // may be null
-                           UnitOfWork unitOfWork) {
+public void updateShipment(UpdateShipmentCommand command) {
+    UnitOfWork unitOfWork = command.getUnitOfWork();
+    ShipmentDto shipmentDto = command.getShipmentDto();
+    Set<ShipmentItem> shipmentItems = command.getShipmentItems();  // may be null
+
     Shipment oldShipment = (Shipment) unitOfWorkService
-            .aggregateLoadAndRegisterRead(shipmentAggregateId, unitOfWork);
+            .aggregateLoadAndRegisterRead(command.getShipmentAggregateId(), unitOfWork);
     Shipment newShipment = shipmentFactory.createShipmentCopy(oldShipment);
 
     if (shipmentDto.getStartTime() != null) {

@@ -27,14 +27,13 @@ This document is the system-level companion to the per-concept docs. Read it bef
 
 ## Application Anatomy
 
-Every application built on the simulator has five synchronous layers plus an asynchronous event pipeline:
+Every application built on the simulator has four synchronous layers plus an asynchronous event pipeline:
 
 | Layer | Key class(es) | Responsibility |
 |-------|--------------|----------------|
 | **Controller** | `*Controller` | HTTP entry points; maps requests to commands and returns DTOs |
 | **Functionality** | `*FunctionalitySagas` | Orchestrates cross-aggregate workflows as a DAG of steps |
-| **Command Handler** | `*CommandHandler` | Routes commands from `CommandGateway` to service methods |
-| **Service** | `*Service` | Holds business logic; reads and writes its own aggregate type via `aggregateLoadAndRegisterRead` |
+| **Service** | `*Service` | Holds business logic; its `@CommandHandler` methods receive commands from `CommandGateway`; reads and writes its own aggregate type via `aggregateLoadAndRegisterRead` |
 | **Aggregate** | `Xxx`, `SagaXxx` | Encapsulates domain state; enforces intra-invariants at UoW commit |
 
 **Asynchronous event pipeline** (one per inter-invariant dependency):
@@ -73,8 +72,6 @@ microservices/{serviceName}/
 │       └── repositories/
 ├── service/                                        ← LAYER: Service
 │   └── {Xxx}Service.java
-├── messaging/                                      ← LAYER: Command Handler
-│   └── {Xxx}CommandHandler.java
 ├── coordination/                                   ← LAYER: Functionality + Controller
 │   ├── webapi/
 │   │   └── {Xxx}Controller.java
@@ -123,12 +120,12 @@ Controller
 Functionality (WorkflowFunctionality)
       │
       ├──► Step N: commandGateway.send(GetXxxCommand)
-      │         └─ CommandHandler → Service.getXxx()
+      │         └─ @CommandHandler Service.getXxx(cmd)
       │                 aggregateLoadAndRegisterRead(id, uow)   ← own type only
       │                 returns XxxDto to the functionality
       │
       └──► Step M: commandGateway.send(MutateXxxCommand)       ← depends on N
-                └─ CommandHandler → Service.mutateXxx()
+                └─ @CommandHandler Service.mutateXxx(cmd)
                         [P3] service-layer guard
                             own-table reads, uniqueness checks, or DTO field validation;
                             runs inside @Transactional(SERIALIZABLE), throw if precondition violated
@@ -172,7 +169,7 @@ A service class may `@Autowired` (or constructor-inject) only the repository, cu
 - `UnitOfWorkService`
 - `AggregateIdGeneratorService`
 
-**Instead:** Coordinate cross-aggregate operations at the Functionality layer. Each service is only called through its CommandHandler via `commandGateway`.
+**Instead:** Coordinate cross-aggregate operations at the Functionality layer. Each service is only called through `commandGateway`, which dispatches to its `@CommandHandler` methods.
 
 ---
 

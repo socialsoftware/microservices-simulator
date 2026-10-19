@@ -349,7 +349,7 @@ because nothing in that aggregate's own functionality list needed one.
 
 **Then the saga's session writes it, by reopening the created aggregate's session `c`** for that one
 method: `{Aggregate}Service.delete{Aggregate}`, `Delete{Aggregate}Command`, and its
-`{Aggregate}CommandHandler` case, with the T2 coverage that session's conventions require. The
+`@CommandHandler` method, with the T2 coverage that session's conventions require. The
 compensation is a step of the created aggregate's own contract, so it belongs in that aggregate's
 service, not assembled inline in the saga.
 
@@ -471,7 +471,7 @@ The typical step order inside a write `FunctionalitySagas` class is:
    not be chained behind a data-assembly step.
 2. **Data-assembly steps** — fetch DTOs from upstream aggregates (required for P4a and P3 DTO-check rules listed in plan.md cross-aggregate prerequisites).
 3. **Primary lock step** — wrap the read command in `SagaCommand` and call `setSemanticLock(state)` on the primary aggregate. See § Lock-Acquisition Step Pattern. Do **not** register a compensation to release the lock — the core releases it automatically on abort (see § Semantic-lock release on abort is automatic). Do **not** use `setForbiddenStates` for primary-aggregate lock acquisition.
-4. **Execute step** — send a plain (unwrapped) command to `{Aggregate}CommandHandler`; declare the lock step as a dependency.
+4. **Execute step** — send a plain (unwrapped) command via `commandGateway`; declare the lock step as a dependency.
 5. *(For multi-aggregate sagas)* **Steps for other aggregates involved** — use `setForbiddenStates` only on steps that touch a **foreign** aggregate to abort if that aggregate is mid-saga (see § R4 Decision Table).
 
 ### Collection-valued data-assembly step

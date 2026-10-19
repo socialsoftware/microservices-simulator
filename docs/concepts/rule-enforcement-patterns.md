@@ -101,8 +101,10 @@ SagaStep get{Publisher}Step = new SagaStep("get{Publisher}Step", () -> {
 });
 
 // ... and the service validates the DTO it receives, before any mutation.
+@CommandHandler
 @Transactional(isolation = Isolation.SERIALIZABLE)
-public void {operation}(Integer aggregateId, {Publisher}Dto {publisher}Dto, UnitOfWork unitOfWork) {
+public void {operation}({Operation}Command command) {
+    {Publisher}Dto {publisher}Dto = command.get{Publisher}Dto();
     if (!{publisher}Dto.is{Condition}()) {
         throw new {AppClass}Exception({AppClass}ErrorMessage.{RULE_CONSTANT});
     }
@@ -158,7 +160,9 @@ which is the P4a-over-P3 preference of § P3 applied to an input no rule mention
    a guard is a real design decision.
 
 ```java
-public void {op}(Integer {aggregate}AggregateId, Integer {entity}AggregateId, ..., UnitOfWork unitOfWork) {
+@CommandHandler
+public void {op}({Op}Command command) {
+    Integer {entity}AggregateId = command.get{Entity}AggregateId();
     {Aggregate} new{Aggregate} = {aggregate}Factory.create{Aggregate}Copy(old{Aggregate});
 
     {OwnedEntity} {entity} = find{OwnedEntity}(new{Aggregate}, {entity}AggregateId);

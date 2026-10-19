@@ -47,7 +47,6 @@ applications/{app-name}/
     │           │   ├── functionalities/
     │           │   ├── sagas/
     │           │   └── webapi/
-    │           ├── messaging/
     │           ├── notification/
     │           │   ├── handling/
     │           │   │   └── handlers/
@@ -74,7 +73,6 @@ applications/{app-name}/
 | Factory | `Sagas{Aggregate}Factory.java` | `SagasShipmentFactory.java` |
 | Custom repository | `{Aggregate}CustomRepositorySagas.java` | `ShipmentCustomRepositorySagas.java` |
 | Service | `{Aggregate}Service.java` | `ShipmentService.java` |
-| Command handler | `{Aggregate}CommandHandler.java` | `ShipmentCommandHandler.java` |
 | Write functionality | `{Operation}FunctionalitySagas.java` | `AddShipmentItemFunctionalitySagas.java` |
 | Read functionality | `{Query}FunctionalitySagas.java` | `GetOpenShipmentsFunctionalitySagas.java` |
 | Event subscription | `{Aggregate}Subscribes{Event}.java` | `ShipmentSubscribesUpdateWarehouseName.java` |
@@ -217,7 +215,7 @@ only:
 | Session | Name | Sub-file | Adds to BeanConfigurationSagas.groovy |
 |---------|------|----------|----------------------------------------|
 | 2.N.a | Domain Layer | [`session-a.md`](../.claude/skills/implement-aggregate/session-a.md) | `Sagas{Aggregate}Factory`, `{Aggregate}CustomRepositorySagas` |
-| 2.N.b | Read Functionalities | [`session-b.md`](../.claude/skills/implement-aggregate/session-b.md) | `{Aggregate}Service`, `{Aggregate}CommandHandler`, `{Aggregate}Functionalities` |
+| 2.N.b | Read Functionalities | [`session-b.md`](../.claude/skills/implement-aggregate/session-b.md) | `{Aggregate}Service`, `{Aggregate}Functionalities` |
 | 2.N.c | Write Functionalities | [`session-c.md`](../.claude/skills/implement-aggregate/session-c.md) | none — the three beans are registered in 2.N.b; `{Op}FunctionalitySagas` are per-request objects, not Spring beans |
 | 2.N.d | Event Wiring *(only if aggregate has subscribed events)* | [`session-d.md`](../.claude/skills/implement-aggregate/session-d.md) | `{Aggregate}EventHandling`, `{Aggregate}EventHandler`, `{Aggregate}EventProcessing` |
 

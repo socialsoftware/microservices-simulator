@@ -17,7 +17,7 @@ orchestration (T4).
 | Tier | Name | Test class | Scope | Profile-agnostic? |
 |------|------|-----------|-------|-------------------|
 | **T1** | Aggregate | `<Aggregate>IntraInvariantTest` | Intra-invariants (P1): creation happy-path, one violation per non-`final` P1 rule (EP), boundary on/off-points (BVA). Direct construction + `verifyInvariants()`. | yes |
-| **T2** | Service | `<Aggregate>ServiceTest` — **one class per aggregate**, all service methods | Service contract: change persisted to DB (read back via a **fresh** UnitOfWork), uniqueness / composite-key guards, not-found paths (Path A `SimulatorException` / Path B `<App>Exception`), P3 numeric-guard boundaries. Invoke the `*Service` bean directly with a `UnitOfWork` — no saga workflow. **Also owns event-publication assertions**: per published event type, one payload-asserting case + one negative "does not publish" case. | yes |
+| **T2** | Service | `<Aggregate>ServiceTest` — **one class per aggregate**, all service methods | Service contract: change persisted to DB (read back via a **fresh** UnitOfWork), uniqueness / composite-key guards, not-found paths (Path A `SimulatorException` / Path B `<App>Exception`), P3 numeric-guard boundaries. Invoke the `*Service` bean directly with its `<Op>Command` (which carries the `UnitOfWork`) — no saga workflow. **Also owns event-publication assertions**: per published event type, one payload-asserting case + one negative "does not publish" case. | yes |
 | **T3** | Subscription (Inter-Invariant) | `<Consumer>InterInvariantTest` — only for aggregates with subscribed events | Consumer side: event received → cached state updated; unrelated event → state unchanged; deletion event → consumer deleted. Trigger publication via a functionality, poll via the consumer's event-handling bean, assert on consumer state. Must not re-assert event-store contents — T2 owns that. | mostly |
 | **T4** | Functionality | `<FunctionalityName>Test` + `<FunctionalityName>CompensationTest` | Orchestration: saga state-machine traversal (`NOT_IN_SAGA → IN_{OP} → NOT_IN_SAGA`), semantic-lock acquisition per lock step, P3 guard violations raised **through the saga path**, compensation on mid-saga failure. | no (sagas-specific) |
 
@@ -263,10 +263,15 @@ class <Aggregate>IntraInvariantTest extends <AppName>SpockTest {
 ## T2 — Service Test
 
 **Purpose:** pin the service contract (see taxonomy table), one class per aggregate covering all
-its service methods, invoked directly on the `*Service` bean with a `UnitOfWork` — no saga
+its service methods, invoked directly on the `*Service` bean with its `<Op>Command` — no saga
 workflow. No explicit commit is needed: in the sagas profile, `registerChanged` versions,
 invariant-checks, and merges the aggregate **inside the service call**; the workflow-level
 `commit(uow)` only resets `SagaState`.
+
+**Each call passes the command a saga would send.** Service methods are the `@CommandHandler`
+targets, so they take the command, not loose arguments. Build it at the call site:
+`new <Op>Command(unitOfWorkService.createUnitOfWork("<op>"), ServiceMapping.<AGGREGATE>.serviceName, /* args */)`.
+See [`commands.md` § Handling Commands](commands.md#handling-commands-commandhandler).
 
 **Every read-back calls `flushAndClear()` first, then reads through a fresh `UnitOfWork`.** Both
 halves are required, and neither substitutes for the other:
@@ -292,12 +297,14 @@ class <Aggregate>ServiceTest extends <AppName>SpockTest {
     def "create<Aggregate>: persisted and readable through a fresh UnitOfWork"() {
         // Spec: plan.md § <n>. <Aggregate> - Create<Aggregate> postconditions
         when:
-        def dto = <aggregate>Service.create<Aggregate>(/* args */,
-                unitOfWorkService.createUnitOfWork("create<Aggregate>"))
+        def dto = <aggregate>Service.create<Aggregate>(new Create<Aggregate>Command(
+                unitOfWorkService.createUnitOfWork("create<Aggregate>"),
+                ServiceMapping.<AGGREGATE>.serviceName, /* args */))
         then: 'read back off a cleared persistence context, through a fresh UnitOfWork'
         flushAndClear()
-        def readBack = <aggregate>Service.get<Aggregate>ById(dto.aggregateId,
-                unitOfWorkService.createUnitOfWork("check"))
+        def readBack = <aggregate>Service.get<Aggregate>ById(new Get<Aggregate>ByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.<AGGREGATE>.serviceName, dto.aggregateId))
         readBack.<field> == <expectedValue>
     }
 
@@ -306,8 +313,9 @@ class <Aggregate>ServiceTest extends <AppName>SpockTest {
         given:
         def existing = create<Aggregate>(/* fixture via base-class helper */)
         when:
-        <aggregate>Service.<serviceMethod>(/* violating args */,
-                unitOfWorkService.createUnitOfWork("<serviceMethod>"))
+        <aggregate>Service.<serviceMethod>(new <ServiceMethod>Command(
+                unitOfWorkService.createUnitOfWork("<serviceMethod>"),
+                ServiceMapping.<AGGREGATE>.serviceName, /* violating args */))
         then:
         def ex = thrown(<App>Exception)
         ex.message == <RULE_NAME>
@@ -322,7 +330,7 @@ class <Aggregate>ServiceTest extends <AppName>SpockTest {
 ### Event Publication
 
 **Purpose:** pin the publisher side of every event (merged from the former T3 tier). Trigger via a
-direct service call with a `UnitOfWork` — `SagaUnitOfWorkService.registerEvent` saves the event
+direct service call with its command — `SagaUnitOfWorkService.registerEvent` saves the event
 immediately via `eventService.saveEvent(event)` (and marks it published under the `local` profile).
 Assert via the `EventService` bean (`pt.ulisboa.tecnico.socialsoftware.ms.notification.EventService`):
 per event type, one payload-asserting case (type/count alone is Weak), plus one negative case — an
@@ -341,8 +349,9 @@ class <Aggregate>ServiceTest extends <AppName>SpockTest {
         given:
         def publisher = create<Aggregate>(/* fixture via base-class helper */)
         when:
-        <aggregate>Service.<serviceOp>(publisher.aggregateId, /* args */,
-                unitOfWorkService.createUnitOfWork("<serviceOp>"))
+        <aggregate>Service.<serviceOp>(new <ServiceOp>Command(
+                unitOfWorkService.createUnitOfWork("<serviceOp>"),
+                ServiceMapping.<AGGREGATE>.serviceName, publisher.aggregateId, /* args */))
         then:
         def events = eventService.getAllEvents().findAll { it instanceof <Xxx>Event }
         events.size() == 1
@@ -357,8 +366,9 @@ class <Aggregate>ServiceTest extends <AppName>SpockTest {
         def publisher = create<Aggregate>(/* fixture via base-class helper */)
         def countBefore = eventService.getAllEvents().size()
         when:
-        <aggregate>Service.<nonPublishingOp>(publisher.aggregateId, /* args */,
-                unitOfWorkService.createUnitOfWork("<nonPublishingOp>"))
+        <aggregate>Service.<nonPublishingOp>(new <NonPublishingOp>Command(
+                unitOfWorkService.createUnitOfWork("<nonPublishingOp>"),
+                ServiceMapping.<AGGREGATE>.serviceName, publisher.aggregateId, /* args */))
         then:
         eventService.getAllEvents().size() == countBefore
     }
@@ -422,8 +432,9 @@ class <Consumer>InterInvariantTest extends <AppName>SpockTest {
         and: 'consumer polls for the event'
         <consumer>EventHandling.handle<Xxx>Events()
         then: 'consumer cached field is updated'
-        <consumer>Service.get<Consumer>ById(consumer.aggregateId,
-                unitOfWorkService.createUnitOfWork("check")).<cachedField> == <newValue>
+        <consumer>Service.get<Consumer>ById(new Get<Consumer>ByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.<CONSUMER>.serviceName, consumer.aggregateId)).<cachedField> == <newValue>
     }
 
     // "ignores <Xxx> event for unrelated entity" twin: create a second publisher,
@@ -441,8 +452,9 @@ class <Consumer>InterInvariantTest extends <AppName>SpockTest {
         and: 'the consumer drains both pending events in one poll'
         <consumer>EventHandling.handle<Xxx>Events()
         then: 'the newer payload survives the older event that trails it'
-        <consumer>Service.get<Consumer>ById(consumer.aggregateId,
-                unitOfWorkService.createUnitOfWork("check")).<cachedField> == <newValue>
+        <consumer>Service.get<Consumer>ById(new Get<Consumer>ByIdCommand(
+                unitOfWorkService.createUnitOfWork("check"),
+                ServiceMapping.<CONSUMER>.serviceName, consumer.aggregateId)).<cachedField> == <newValue>
     }
 
     def "<consumer> is deleted when <Publisher> deletion event is processed"() {

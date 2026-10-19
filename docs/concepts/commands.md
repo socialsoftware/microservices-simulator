@@ -37,7 +37,7 @@ public class AddShipmentItemCommand extends Command {
 
 `super(unitOfWork, serviceName, aggregateId)`:
 - `unitOfWork` — the active `SagaUnitOfWork` for this workflow execution.
-- `serviceName` — the routing key. Always `ServiceMapping.{AGGREGATE}.getServiceName()` (e.g. `ServiceMapping.SHIPMENT.getServiceName()` → `"shipment"`), never a hardcoded literal and never `getAggregateTypeName()`'s PascalCase value — see § Routing Commands below for why the two differ.
+- `serviceName` — the routing key. Always `ServiceMapping.{AGGREGATE}.getServiceName()` (e.g. `ServiceMapping.SHIPMENT.getServiceName()` → `"shipment"`), never a hardcoded literal. It decides which deployable the command is sent to, not which method handles it — see [§ Handling Commands](#handling-commands-commandhandler) below.
 - `aggregateId` — stored on the base `Command` as `rootAggregateId`. It is the aggregate whose
   **semantic lock lifecycle** this command participates in. It has no consumers in the `unitOfWork`
   package; under sagas it is read only by `SagaCommandHandler`, for
@@ -122,7 +122,7 @@ public enum ServiceMapping {
 }
 ```
 
-> **Multi-word aggregates — camelCase required:** The framework derives the commit/abort service bean at runtime by calling `resolveServiceName(aggregateClass)`, which strips "Saga" from the simple class name and lowercases the first character. For multi-word aggregates this produces camelCase: `SagaShipmentItem` → `"shipmentItem"`. The `ServiceMapping` value **must** match this result exactly. A shortened alias (e.g. `"item"`) causes a silent bean-lookup failure that only manifests when the aggregate is locked via `SagaCommand` at runtime. Example of a correct entry:
+> **Multi-word aggregates — camelCase required:** The framework addresses the commit/abort commands for a saga's aggregates by calling `resolveServiceName(aggregateClass)`, which strips "Saga" from the simple class name and lowercases the first character. For multi-word aggregates this produces camelCase: `SagaShipmentItem` → `"shipmentItem"`. The `ServiceMapping` value **must** match this result exactly. A shortened alias (e.g. `"item"`) passes every test under the `local` profile, which does not route by service name, and breaks only under `stream` or `gRPC`, where the name selects the destination: under `stream` the commit/abort command goes to a channel nobody consumes and times out; under `gRPC` it falls back to the sending process, which may not hold the aggregate. Example of a correct entry:
 > ```java
 > SHIPMENT_ITEM("shipmentItem"),  // SagaShipmentItem → resolveServiceName → "shipmentItem"
 > ```
@@ -169,52 +169,140 @@ owns both rules.
 
 ---
 
-## Routing Commands (CommandHandler)
+## Handling Commands (`@CommandHandler`)
 
-Each aggregate has one `CommandHandler` that receives all commands for that aggregate and dispatches them to the service. Use a `switch` over sealed/pattern-matched types.
+A command is handled by a **service method annotated with `@CommandHandler`** that takes the command as
+its only parameter. There is no handler class per aggregate. The annotation itself marks the method as the routing destination, which is then executed through the `CommandDispatcher` class. 
+
+Only methods that a saga reaches through `commandGateway` are handlers. A service method called only
+by an event-driven `{operation}ByEvent` method in `Functionalities` is called directly, not sent as a
+command, so it keeps plain parameters plus a `UnitOfWork` and carries no annotation. A method that a
+saga step **and** a ByEvent method both reach stays a handler: the ByEvent method builds its command
+around its own unit of work and calls the method directly, as service tests do. See
+[`events.md` § ByEvent sagaState guard](events.md#byevent-sagastate-guard).
 
 ```java
-@Component
-public class ShipmentCommandHandler extends CommandHandler {
-    private static final Logger logger = Logger.getLogger(ShipmentCommandHandler.class.getName());
+import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandHandler;
 
-    @Autowired
-    private ShipmentService shipmentService;
+@Service
+public class ShipmentService {
 
-    @Override
-    public String getAggregateTypeName() {
-        // PascalCase, used for decorator lookup - not the routing key (see below)
-        return "Shipment";
+    @CommandHandler
+    @Transactional(isolation = Isolation.SERIALIZABLE)
+    public ShipmentDto getShipmentById(GetShipmentByIdCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        Shipment shipment = (Shipment) unitOfWorkService.aggregateLoadAndRegisterRead(
+                command.getShipmentAggregateId(), unitOfWork);
+        return shipmentFactory.createShipmentDto(shipment);
     }
 
-    @Override
-    public Object handleDomainCommand(Command command) {
-        return switch (command) {
-            case GetShipmentByIdCommand cmd -> shipmentService.getShipmentById(
-                    cmd.getShipmentAggregateId(), cmd.getUnitOfWork());
-            case AddShipmentItemCommand cmd -> {
-                shipmentService.addShipmentItem(
-                        cmd.getShipmentAggregateId(), cmd.getWarehouseDto(), cmd.getUnitOfWork());
-                yield null;
-            }
-            // ... one case per command
-            default -> {
-                logger.warning("Unknown command: " + command.getClass().getName());
-                yield null;
-            }
-        };
+    @CommandHandler
+    @Transactional(isolation = Isolation.SERIALIZABLE)
+    public void addShipmentItem(AddShipmentItemCommand command) {
+        UnitOfWork unitOfWork = command.getUnitOfWork();
+        // read the inputs from the command, then load / copy / mutate / register as usual
     }
 }
 ```
 
-The `logger` declaration is part of the template: the base `CommandHandler` in `ms.messaging` declares
-no logger field, so the `default ->` branch above does not compile without it.
+### Rules
 
-`getAggregateTypeName()` returns a PascalCase name (e.g. `"Warehouse"`) used by `CommandHandlerDecorator` for decorator lookup — it is **not** the routing key.
+The framework checks the first two at startup and refuses to boot if either is broken. The others
+are not checked as such. Break one and the failure appears at run time.
 
-**Actual routing:** `LocalCommandService.send()` resolves the handler via `applicationContext.getBean(command.getServiceName() + "CommandHandler")`. The Spring bean name of the `CommandHandler` **must** equal `ServiceMapping.{AGGREGATE}.getServiceName() + "CommandHandler"` (e.g. `"warehouseCommandHandler"`). The `@Bean` method in `BeanConfigurationSagas` must use that exact lowercase camelCase name. For multi-word aggregates this is a camelCase name — e.g. the bean method for ShipmentItem must be named `shipmentItemCommandHandler`, not `itemCommandHandler`.
+| Rule                                                                                                                                                                                                                                                                                     | If broken |
+|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------|
+| A `@CommandHandler` method has **exactly one parameter, a `Command` subclass**.                                                                                                                                                                                                          | Startup fails: `MISSING_COMMAND_FOR_COMMAND_HANDLER`, naming the method. |
+| **One handler per command type** in a deployable.                                                                                                                                                                                                                                        | Startup fails: `DUPLICATE_COMMAND_HANDLER`, naming the command. |
+| Every `Command` subclass that is sent has a handler.                                                                                                                                                                                                                                     | The send fails: `NO_HANDLER_FOUND_FOR_COMMAND`, naming the command. |
+| The annotation is on a method of a **`@Service` bean**. A domain command targets one aggregate's service, the layer that owns that aggregate, so only `@Service` beans are scanned. Commit, abort and other framework commands are handled by the decorator, not by a `@CommandHandler`. | The annotation is silently ignored; the command then fails with `NO_HANDLER_FOUND_FOR_COMMAND`. |
+| **Do not override** a `@CommandHandler` method in a subclass. Inheriting one unchanged is fine. A handler belongs to one domain's service, so a superclass shared by several services is not expected to hold one.                                                                       | Startup fails with a false `DUPLICATE_COMMAND_HANDLER`: the parent's and the child's method are both counted. |
+| Services that implement an interface must be **proxied with CGLIB**. Spring Boot's default is CGLIB; a bare `@EnableTransactionManagement` switches such beans to JDK proxies. Use `@EnableTransactionManagement(proxyTargetClass = true)` if you declare it.                            | The first command fails with `IllegalArgumentException: object is not an instance of declaring class`. |
 
-Mutating handlers return `null`; read handlers return the DTO produced by the service method.
+**Do not call a `@CommandHandler` method from another method of the same service.** Its parameter
+is a command, so reusing it means constructing one. Move the shared logic into a private helper that
+both methods call.
+
+Calls from tests are the exception: service tests construct the command and call the method
+directly. See [`testing.md`](testing.md) § T2.
+
+### How a command reaches its handler
+
+```
+commandGateway.send(cmd)
+  └─ transport (local / stream / gRPC)          ← routed by cmd.getServiceName()
+       └─ CommandProcessor.process(cmd)          ← entry point in the receiving deployable
+            └─ CommandHandlerDecorator           ← SagaCommandHandler / CausalCommandHandler
+                 └─ CommandDispatcher            ← routed by cmd.getClass()
+                      └─ @CommandHandler method
+```
+
+Two keys, at two levels:
+
+- **Which deployable** — `serviceName`. In the `local` profile everything runs in one process and
+  the field is not used for dispatch. Under `stream` and `gRPC`, a command whose `serviceName` equals
+  the sender's `spring.application.name` is processed in place; any other is sent over the wire
+  (`{serviceName}-command-channel` for stream, service discovery for gRPC). A wrong `serviceName`
+  therefore only shows up in remote deployments. See the camelCase note in [§ ServiceMapping Enum](#servicemapping-enum).
+- **Which method** — the command's class. At startup, `CommandHandlerRegistry` scans every `@Service`
+  bean, indexes each `@CommandHandler` method by its parameter type, and enforces the rules above.
+  `CommandDispatcher` looks the command's class up in that index and invokes the method through the
+  bean's proxy, so `@Transactional` still applies. A handler's own exception propagates unwrapped.
+
+`CommandProcessor` hands every command to the active `CommandHandlerDecorator` first. Under sagas
+this is `SagaCommandHandler`: it verifies forbidden states, unwraps a `SagaCommand` to its payload,
+registers semantic locks, and handles commit/abort itself. Despite the name, it is not a
+`@CommandHandler` — it wraps them.
+
+A bare `Command` (not a subclass) is the one type with no handler. Saga compensations send one only
+so the decorator can release a semantic lock; the dispatcher returns `null` for it. Any `Command`
+*subclass* without a handler is an error.
+
+### Wiring in test configurations
+
+The three dispatch beans must be declared once per test bean configuration
+(`BeanConfigurationSagas`, and `BeanConfigurationCausal` where it exists). Nothing per aggregate:
+
+```groovy
+@Bean
+CommandHandlerRegistry commandHandlerRegistry(ApplicationContext applicationContext) {
+    return new CommandHandlerRegistry(applicationContext)
+}
+
+@Bean
+CommandDispatcher commandDispatcher(CommandHandlerRegistry commandHandlerRegistry) {
+    return new CommandDispatcher(commandHandlerRegistry)
+}
+
+@Bean
+CommandProcessor commandProcessor(CommandDispatcher commandDispatcher,
+                                  ObjectProvider<CommandHandlerDecorator> decoratorProvider) {
+    return new CommandProcessor(commandDispatcher, decoratorProvider)
+}
+```
+
+The service beans already declared for the tests are scanned like any other `@Service` bean.
+
+### Why handlers are annotated methods
+
+Up to simulator 3.2.0, each aggregate had a `{Aggregate}CommandHandler` class extending the abstract
+class `ms.messaging.CommandHandler` (removed in 3.3.0; the name now belongs to the annotation). Its `switch` had one arm per command, and each arm only unpacked the
+command's fields into a call to the service. Dispatch found that class by name, with
+`getBean(serviceName + "CommandHandler")`, so every new aggregate also needed a `@Bean` with exactly
+that name in each test configuration. A wrong name compiled fine and failed only at run time, on the
+first command.
+
+Since 3.3.0 the service method is the handler and the command's type is the key:
+
+| To add | Before (3.2.0) | Now (3.3.0) |
+|--------|----------------|-------------|
+| A command | command class, `switch` arm, service method | command class, annotated service method |
+| An aggregate | handler class, plus a `@Bean` per test configuration | nothing beyond the service |
+| A routing mistake | found on the first command, at run time | malformed or duplicate handlers found at startup |
+
+The old `switch`'s `default` arm logged and returned `null` for any command it did not know. It hid
+typos, but it also quietly handled the bare `Command` sent by saga compensations. The dispatcher now
+does the second explicitly and rejects the first.
 
 ---
 

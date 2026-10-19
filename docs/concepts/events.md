@@ -287,8 +287,10 @@ which is which. Where the event carries several payload fields, they all sit bet
 the version, which stays last before the `UnitOfWork`.
 
 **The service method takes the aggregate id, not the loaded aggregate.** This section owns that
-signature. Every service method in the harness is `(Integer aggregateId, ..., UnitOfWork unitOfWork)`
-and loads its own aggregate, which is what lets it mutate a factory copy rather than the instance the
+signature. Every service method reached only from a ByEvent method is `(Integer aggregateId, ..., UnitOfWork unitOfWork)`,
+with no `@CommandHandler`: the ByEvent method calls it directly, never through `commandGateway`. A
+method a saga also reaches takes its command instead, and the ByEvent method builds that command
+([`commands.md`](commands.md#handling-commands-commandhandler) § Handling Commands). Either way the service method loads its own aggregate, which is what lets it mutate a factory copy rather than the instance the
 caller holds ([`service.md`](service.md) § Copy-on-Write Rule). The load in the ByEvent method exists
 to evaluate the guard.
 

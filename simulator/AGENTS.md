@@ -17,7 +17,7 @@ mvn install
 | `ms.domain.event` | `Event`, `EventSubscription`, `EventHandler`, `EventApplicationService`, `EventService` | Domain event publication and subscription |
 | `ms.domain.version` | `VersionService`, `IVersionService` | Global monotonic version counter |
 | `ms.coordination.workflow` | `WorkflowFunctionality`, `Workflow`, `Step`, `FlowStep`, `AsyncStep` | Workflow DAG engine |
-| `ms.coordination.workflow.command` | `Command`, `CommandGateway`, `CommandHandler`, `CommandResponse` | Command routing |
+| `ms.coordination.workflow.command` | `Command`, `CommandGateway`, `CommandResponse`, `@CommandHandler`, `CommandHandlerRegistry`, `CommandDispatcher`, `CommandProcessor` | Command routing |
 | `ms.coordination.unitOfWork` | `UnitOfWork`, `UnitOfWorkService` | Read/write coordination |
 | `ms.sagas.aggregate` | `SagaAggregate`, `SagaState`, `GenericSagaState` | Semantic lock interface |
 | `ms.sagas.workflow` | `SagaWorkflow`, `SagaStep`, `SagaAsyncStep` | Saga-specific workflow |
@@ -34,7 +34,7 @@ mvn install
 | Saga support | Implement `SagaAggregate`; add `XxxSagaState` enum |
 | TCC support | Implement `CausalAggregate`; add `getMutableFields()`, `getIntentions()`, `mergeFields()` |
 | New workflow | Extend `WorkflowFunctionality`; build a `SagaWorkflow` or `CausalWorkflow` |
-| New command | Extend `Command`; route in `CommandGateway` implementation |
+| New command | Extend `Command`; annotate the handling `*Service` method with `@CommandHandler` |
 
 ## Concepts
 
