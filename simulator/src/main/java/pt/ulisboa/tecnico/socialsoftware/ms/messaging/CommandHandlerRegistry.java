@@ -9,7 +9,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.ReflectionUtils;
 import pt.ulisboa.tecnico.socialsoftware.ms.exception.SimulatorErrorMessage;
 import pt.ulisboa.tecnico.socialsoftware.ms.exception.SimulatorException;
-import pt.ulisboa.tecnico.socialsoftware.ms.messaging.api.CommandHandler;
 
 import java.util.Collections;
 import java.util.HashMap;

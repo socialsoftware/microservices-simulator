@@ -12,7 +12,6 @@ import org.springframework.transaction.annotation.EnableTransactionManagement
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.SimpleTransactionStatus
 import org.springframework.transaction.support.TransactionSynchronizationManager
-import pt.ulisboa.tecnico.socialsoftware.ms.messaging.api.CommandHandler
 
 import java.util.function.Function
 

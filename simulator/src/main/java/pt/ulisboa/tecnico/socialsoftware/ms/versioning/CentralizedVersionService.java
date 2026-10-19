@@ -7,7 +7,7 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ulisboa.tecnico.socialsoftware.ms.exception.SimulatorErrorMessage;
 import pt.ulisboa.tecnico.socialsoftware.ms.exception.SimulatorException;
-import pt.ulisboa.tecnico.socialsoftware.ms.messaging.api.CommandHandler;
+import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandHandler;
 import pt.ulisboa.tecnico.socialsoftware.ms.versioning.command.DecrementVersionCommand;
 import pt.ulisboa.tecnico.socialsoftware.ms.versioning.command.GetNextVersionCommand;
 import pt.ulisboa.tecnico.socialsoftware.ms.versioning.command.GetVersionCommand;

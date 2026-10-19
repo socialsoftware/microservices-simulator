@@ -1,4 +1,4 @@
-package pt.ulisboa.tecnico.socialsoftware.ms.messaging.api;
+package pt.ulisboa.tecnico.socialsoftware.ms.messaging;
 
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;

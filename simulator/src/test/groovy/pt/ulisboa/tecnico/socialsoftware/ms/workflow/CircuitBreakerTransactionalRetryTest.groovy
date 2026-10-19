@@ -29,11 +29,11 @@ import pt.ulisboa.tecnico.socialsoftware.ms.SpockTest
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.Command
 import org.springframework.beans.factory.ObjectProvider
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandDispatcher
+import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandHandler
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandHandlerDecorator
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandHandlerRegistry
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandProcessor
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.MessagingObjectMapperProvider
-import pt.ulisboa.tecnico.socialsoftware.ms.messaging.api.CommandHandler
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.local.LocalCommandGateway
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.local.LocalCommandService
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.SagaUnitOfWork
