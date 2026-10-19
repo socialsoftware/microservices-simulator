@@ -6,7 +6,7 @@ This sub-file is loaded by `implement-aggregate` when the target session type is
 > functionalities or events, implement only those, and append to the shared files rather than
 > rewriting them. If no subset is named, you own the whole session.
 
-> **If the plan.md aggregate section lists "Read functionalities: none"**, this session is still not empty: produce the boilerplate `Get{Aggregate}ByIdCommand`, its `{Aggregate}Service` read method, its `{Aggregate}CommandHandler` case and its T2 not-found test, and no *domain read* artifacts beyond these. There are no domain read functionalities to add on top, so no `{Query}FunctionalitySagas`, no coordinator read methods beyond `get{Aggregate}ById`, and no `{Query}Test.groovy`.
+> **If the plan.md aggregate section lists "Read functionalities: none"**, this session is still not empty: produce the boilerplate `Get{Aggregate}ByIdCommand`, its `@CommandHandler` read method on `{Aggregate}Service` and its T2 not-found test, and no *domain read* artifacts beyond these. There are no domain read functionalities to add on top, so no `{Query}FunctionalitySagas`, no coordinator read methods beyond `get{Aggregate}ById`, and no `{Query}Test.groovy`.
 
 ---
 
@@ -16,7 +16,7 @@ Load these files before writing any code:
 
 1. **Domain files produced in session 2.{N}.a** — specifically: `{Aggregate}.java`, `{Aggregate}Dto.java`. You need the field names and DTO constructor signature.
 
-2. **`docs/architecture.md`** — § package layout for this aggregate. This session creates `{Aggregate}Service.java`, `{Aggregate}CommandHandler.java` and `{Aggregate}Functionalities.java`; session 2.{N}.c appends its write methods to all three.
+2. **`docs/architecture.md`** — § package layout for this aggregate. This session creates `{Aggregate}Service.java` and `{Aggregate}Functionalities.java`; session 2.{N}.c appends its write methods to both.
 
 3. **`docs/concepts/service.md`** — specifically:
    - § Method Patterns → Read method
@@ -28,7 +28,7 @@ Load these files before writing any code:
 
 4. **`docs/concepts/commands.md`** — specifically:
    - § What a Command Is, § Naming Conventions (read-command form: `Get{Aggregate}By{Field}Command`)
-   - § Routing Commands (CommandHandler) — adding a new case for the read command
+   - § Handling Commands (`@CommandHandler`) — annotating the service method that handles the read command
 
 5. **`docs/concepts/sagas.md`** — specifically:
    - § Read Functionality Sagas, and its § List-return read variant when the read returns a collection.
@@ -52,7 +52,7 @@ infrastructure rather than a domain read. Session `b` is therefore never empty.
 
 > **Prerequisite — ServiceMapping**: Verify that `{src}ServiceMapping.java` exists and contains an entry for `{AGGREGATE}`. If not, create it (or add the missing entry) before writing any commands — every command constructor references `ServiceMapping.{AGGREGATE}.getServiceName()`. This session is the first to create commands for this aggregate, so the entry lands here.
 >
-> **Multi-word aggregate naming:** The value must equal `resolveServiceName(Saga{Aggregate})`, which strips "Saga" from the aggregate's simple class name and lowercases the first character. For multi-word aggregates this is camelCase — a `SagaShipmentItem` resolves to `"shipmentItem"`. Never use a shortened alias such as `"item"`; mismatches cause silent bean-lookup failures that only appear at commit/abort time.
+> **Multi-word aggregate naming:** The value must equal `resolveServiceName(Saga{Aggregate})`, which strips "Saga" from the aggregate's simple class name and lowercases the first character. For multi-word aggregates this is camelCase — a `SagaShipmentItem` resolves to `"shipmentItem"`. Never use a shortened alias such as `"item"`: it passes every test under the `local` profile and breaks only under `stream` or gRPC, where commit/abort commands are routed by that name (`docs/concepts/commands.md` § ServiceMapping Enum).
 
 ### `{Aggregate}Service.java` (read methods)
 
@@ -60,9 +60,9 @@ Path: `{src}microservices/{aggregate}/service/{Aggregate}Service.java`
 
 - Spring `@Service`. This session **creates** the class; session 2.{N}.c appends the write methods to it.
 - One method per read functionality listed in plan.md, plus `get{Aggregate}ById` unconditionally
-- Method signature: receives query parameters (ids, filters) + `UnitOfWork unitOfWork`
+- Method signature: takes its `{Query}Command` as the **only** parameter and is annotated `@CommandHandler` (`pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandHandler`) and `@Transactional(isolation = Isolation.SERIALIZABLE)`. The ids, filters and `UnitOfWork` are read from the command (`command.getUnitOfWork()`). Every read method is reached by a saga through `commandGateway`, so every one is a handler — see `docs/concepts/commands.md` § Handling Commands for the rules.
 - Body — follow `docs/concepts/service.md` § Method Patterns → Read method:
-  - **By primary key (the normal case):** `{aggregate}Factory.create{Aggregate}Dto(({Aggregate}) unitOfWorkService.aggregateLoadAndRegisterRead(aggregateId, unitOfWork))`. Do not add a not-found guard — the infrastructure throws `SimulatorException` when the ID does not resolve. This is the Path A that the T2 not-found case below asserts.
+  - **By primary key (the normal case):** `{aggregate}Factory.create{Aggregate}Dto(({Aggregate}) unitOfWorkService.aggregateLoadAndRegisterRead(command.get{Aggregate}AggregateId(), unitOfWork))`. Do not add a not-found guard — the infrastructure throws `SimulatorException` when the ID does not resolve. This is the Path A that the T2 not-found case below asserts.
   - **By composite / non-PK key:** query `{Aggregate}CustomRepository`, and throw `{AppClass}Exception` with the domain-specific not-found constant when the `Optional` is empty. This is Path B.
 - If the read needs data from a foreign aggregate, the service does **not** fetch it. The saga resolves it in a preceding step and passes the DTO in as a parameter — see § "Two-step read saga variant" below, and `docs/concepts/service.md` § Injected Dependencies (R1/R2/R3). Injecting a foreign `*Service` to fetch it here violates R2.
 - **List-return reads**: If the read returns a collection (e.g., all open shipments for a warehouse), the service method iterates all matching aggregate instances. Use a JPQL "latest-active-version" query rather than `jpaRepo.findAll()` — `findAll()` returns every historical version, not just the current one. Add `findAllLatestActive()` (or a narrower variant) to the JPA repository interface and call it from `{Aggregate}CustomRepositorySagas`. See `docs/concepts/service.md` — "Custom Repository — Latest-Active-Version Query" for the JPQL pattern.
@@ -77,7 +77,7 @@ Path: `{src}commands/{aggregate}/{Query}Command.java` — rooted at the **app so
 
 `Get{Aggregate}ByIdCommand` is always one of them, even when plan.md lists no read functionality.
 
-- Implements `Command`
+- Extends `Command`
 - Fields: all parameters needed by the service read method (e.g., `aggregateId`, filter fields)
 - Constructor, getters
 - Name convention: `Get{Aggregate}By{Field}Command` or similar (match plan.md file list exactly)
@@ -88,7 +88,7 @@ Path: `{src}microservices/{aggregate}/coordination/sagas/{Query}FunctionalitySag
 
 - Extends `WorkflowFunctionality` (`pt.ulisboa.tecnico.socialsoftware.ms.coordination.WorkflowFunctionality`) — the same base class as write sagas; there is no separate read base class
 - Constructor calls `buildWorkflow(...)`, which assigns `this.workflow = new SagaWorkflow(this, unitOfWorkService, unitOfWork)` and registers the step
-- Single step: send `{Query}Command` to `{Aggregate}CommandHandler`, store the result DTO in an instance field
+- Single step: send `{Query}Command` via `commandGateway`, store the result DTO in an instance field
 - Provide a getter for the result DTO
 - No compensation needed (reads are non-mutating)
 - See `docs/concepts/sagas.md` — "Read Functionality Sagas" section for the full class template
@@ -139,30 +139,6 @@ Path: `{src}microservices/{aggregate}/coordination/functionalities/{Aggregate}Fu
   coordinators to this same class under the same rule, so the file carries one idiom throughout.
 - Tests `@Autowired` this class and call its methods directly
 
-### `{Aggregate}CommandHandler.java`
-
-Path: `{src}microservices/{aggregate}/messaging/{Aggregate}CommandHandler.java`
-
-> **Always required**, even if the file is not listed in the plan.md `2.{N}.b` file table. This session **creates** the class with its read cases; session 2.{N}.c appends the write cases.
-
-- Spring `@Component`, extends `CommandHandler` (`pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandHandler`)
-- Exactly two overrides, per `docs/concepts/commands.md` § Routing Commands (CommandHandler):
-  `getAggregateTypeName()` returning the PascalCase aggregate name, and a single
-  `handleDomainCommand(Command command)` holding one `switch` case per command class plus a
-  `default` branch that logs a warning
-- The Spring **bean name** must be `ServiceMapping.{AGGREGATE}.getServiceName() + "CommandHandler"` (lowercase camelCase) — that is the actual routing key
-- One `case` in `handleDomainCommand` for each read command
-- Delegate to a matching private handler method that calls the corresponding service read method
-- Pattern:
-  ```java
-  case Get{Aggregate}By{Field}Command cmd -> handleGet{Aggregate}By{Field}(cmd);
-  ```
-  ```java
-  private Object handleGet{Aggregate}By{Field}(Get{Aggregate}By{Field}Command command) {
-      return {aggregate}Service.get{Aggregate}By{Field}(command.get{Field}(), command.getUnitOfWork());
-  }
-  ```
-
 ---
 
 ### One `{Query}Test.groovy` per read functionality (T4)
@@ -180,7 +156,7 @@ Path: `{test}sagas/{aggregate}/{Aggregate}ServiceTest.groovy`
 This session **creates** the class with its read-method cases; session 2.{N}.c appends the
 write-method and event-publication cases. For each read service method added this session:
 
-- **Happy read-back**: call the read service method directly with a fresh `UnitOfWork` on an existing aggregate, assert the returned DTO fields
+- **Happy read-back**: call the read service method directly with its command, built at the call site around a fresh `UnitOfWork` (`docs/concepts/testing.md` § T2), on an existing aggregate; assert the returned DTO fields
 - **Not-found tests** — two paths (see `docs/concepts/testing.md` § T2 — Service Test → Not-Found Paths):
   - **Path A (PK load):** service calls `aggregateLoadAndRegisterRead` with a non-existent ID → assert `thrown(SimulatorException)`
   - **Path B (composite/custom-repo lookup):** service queries a custom repository returning `Optional` and throws on empty → assert `thrown({AppClass}Exception)` with `ex.message == <NOT_FOUND_CONSTANT>`
@@ -191,7 +167,10 @@ write-method and event-publication cases. For each read service method added thi
 
 ## Update BeanConfigurationSagas.groovy
 
-Open `{bean-config}` and add new `@Bean` methods for the three classes this session creates.
+Open `{bean-config}` and add new `@Bean` methods for the two classes this session creates. Command
+dispatch needs nothing per aggregate: the `CommandHandlerRegistry`, `CommandDispatcher` and
+`CommandProcessor` beans come from the `/boot-strap` scaffold, and the registry discovers the new
+service's `@CommandHandler` methods by itself.
 
 The service's dependencies are a **closed list**, fixed by `docs/concepts/service.md` § Injected
 Dependencies: own repository, own custom repository, own factory, `UnitOfWorkService` (raw, no type
@@ -220,17 +199,12 @@ the bean method (`docs/concepts/service.md` § Injected Dependencies).
 }
 
 @Bean
-{Aggregate}CommandHandler {aggregate}CommandHandler() {
-    return new {Aggregate}CommandHandler()
-}
-
-@Bean
 {Aggregate}Functionalities {aggregate}Functionalities() {
     return new {Aggregate}Functionalities()
 }
 ```
 
-**Note:** `{Query}FunctionalitySagas` classes are **not** Spring beans — they receive a `SagaUnitOfWork` in their constructor and are instantiated *inline* inside coordinator methods, so they are per-request objects, not Spring singletons. Only the three beans above are needed per aggregate; session 2.{N}.c adds none.
+**Note:** `{Query}FunctionalitySagas` classes are **not** Spring beans — they receive a `SagaUnitOfWork` in their constructor and are instantiated *inline* inside coordinator methods, so they are per-request objects, not Spring singletons. Only the two beans above are needed per aggregate; session 2.{N}.c adds none.
 
 Add the corresponding `import` statements. Place new beans after the beans added in session `a` for this aggregate.
 

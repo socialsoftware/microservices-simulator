@@ -14,7 +14,7 @@ Load these files before writing any code:
 
 1. **Domain files produced in session 2.{N}.a** — read every file listed in the plan.md `2.{N}.a` row for this aggregate. You need the aggregate class structure, field names, constructor signature, and `SagaState` enum values.
 
-2. **Read-layer files produced in session 2.{N}.b** — `{Aggregate}Service.java`, `{Aggregate}CommandHandler.java`, `{Aggregate}Functionalities.java`, `{Aggregate}ServiceTest.groovy` and `Get{Aggregate}ByIdCommand.java`. This session **appends** to all of them; understanding their existing structure is required. `Get{Aggregate}ByIdCommand` and its service method already exist — write sagas consume them in their get-then-lock step and must not re-create them.
+2. **Read-layer files produced in session 2.{N}.b** — `{Aggregate}Service.java`, `{Aggregate}Functionalities.java`, `{Aggregate}ServiceTest.groovy` and `Get{Aggregate}ByIdCommand.java`. This session **appends** to all of them; understanding their existing structure is required. `Get{Aggregate}ByIdCommand` and its service method already exist — write sagas consume them in their get-then-lock step and must not re-create them.
 
 3. **`docs/concepts/service.md`** — specifically:
    - § Method Patterns (Read / Create / Mutate / Mutate with event publication / Mutate with optional sub-collection parameter)
@@ -30,7 +30,7 @@ Load these files before writing any code:
 4. **`docs/concepts/commands.md`** — specifically:
    - § What a Command Is, § Naming Conventions, § File Location
    - § ServiceMapping Enum (mandatory entry per aggregate)
-   - § Sending Commands (Functionality Layer), § Routing Commands (CommandHandler)
+   - § Sending Commands (Functionality Layer), § Handling Commands (`@CommandHandler`)
    - § Known DTO Gaps and Compensating Command Steps (only if the saga touches a known-gap DTO; see subsection list)
 
 5. **`docs/concepts/sagas.md`** — specifically:
@@ -58,7 +58,7 @@ Produce every file listed in the plan.md `2.{N}.c` row. plan.md is a blueprint, 
 
 > **Prerequisite — ServiceMapping**: The `{src}ServiceMapping.java` entry for `{AGGREGATE}` was added in session 2.{N}.b, which is where this aggregate's first commands were written. Verify it is present before writing any commands — every command constructor references `ServiceMapping.{AGGREGATE}.getServiceName()`.
 
-> **Prerequisite — Upstream count-manipulation commands**: If any saga for this aggregate sends an `Increment{Xxx}CountCommand` or `Decrement{Xxx}CountCommand` to an upstream aggregate's `CommandHandler`, verify that handler already routes the command. If the case is missing, add it before running tests — an unrouted command silently does nothing and will cause invariant violations or state corruption that are difficult to diagnose after the fact.
+> **Prerequisite — Upstream count-manipulation commands**: If any saga for this aggregate sends an `Increment{Xxx}CountCommand` or `Decrement{Xxx}CountCommand` to an upstream aggregate, verify that the upstream `{Upstream}Service` already has a `@CommandHandler` method taking that command. If it is missing, add it before running tests — otherwise the send fails with `NO_HANDLER_FOUND_FOR_COMMAND` and the saga aborts.
 
 ### `{Aggregate}Service.java` (write methods)
 
@@ -67,7 +67,7 @@ Path: `{src}microservices/{aggregate}/service/{Aggregate}Service.java`
 - Spring `@Service`. The class already exists from session 2.{N}.b — **append** the write methods, do not rewrite the file.
 - A write method touches **this aggregate only**: it loads no foreign aggregate, injects no foreign service or repository, holds no reference to a foreign aggregate's concrete class, and receives everything it needs about another aggregate as a saga-assembled DTO parameter (R1/R2/R3 - see `docs/concepts/service.md` § Injected Dependencies).
 - One method per write functionality listed in plan.md
-- Method signature: receives the command's fields + `UnitOfWork unitOfWork`
+- Method signature: takes its `{Op}{Aggregate}Command` as the **only** parameter and is annotated `@CommandHandler` (`pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandHandler`) and `@Transactional(isolation = Isolation.SERIALIZABLE)`. The fields and `UnitOfWork` are read from the command (`command.getUnitOfWork()`); the method neither creates nor commits the unit of work — the workflow owns its lifecycle. Every write method in this session is reached by a saga through `commandGateway`, so every one is a handler (`docs/concepts/commands.md` § Handling Commands). Service methods reached only from a ByEvent method are session `d`'s and keep plain parameters.
 - **P3 own-table uniqueness guards** (if listed in plan.md P3 rules): query the repository for duplicates before creating; throw `{AppClass}Exception` with the appropriate error message constant if found
 - **P3 DTO field checks** (if listed in plan.md cross-aggregate prerequisites): receive the saga-assembled DTO as a parameter; validate the field; throw `{AppClass}Exception` on violation
 - After validation, follow `docs/concepts/service.md` § Method Patterns exactly. The call shape is:
@@ -90,24 +90,12 @@ Path: `{src}microservices/{aggregate}/service/{Aggregate}Service.java`
 >
 > This situation arises when there is a bidirectional dependency between two aggregates: the topological sort correctly prioritizes the event-subscription direction, and the P3 read-time reverse dependency is the deferred consequence. The plan.md for such rules should carry a ⚠️ DEFERRED marker (added by classify-and-plan) — if you see it, this guidance applies.
 
-### `{Aggregate}CommandHandler.java`
-
-Path: `{src}microservices/{aggregate}/messaging/{Aggregate}CommandHandler.java`
-
-- The class already exists from session 2.{N}.b with its read cases — **append** one `switch` case per write command in `handleDomainCommand`, do not rewrite the file
-- The two-override shape (`getAggregateTypeName()` plus a single `handleDomainCommand(Command command)` with a `default` branch that logs a warning) is unchanged; see `docs/concepts/commands.md` § Routing Commands (CommandHandler)
-- Each case calls the matching service method, passing `cmd.getUnitOfWork()` — the handler does
-  **not** create or commit a UnitOfWork; the workflow owns its lifecycle. Mutating cases
-  `yield null`; read cases return the DTO.
-- The Spring **bean name** must be `ServiceMapping.{AGGREGATE}.getServiceName() + "CommandHandler"`
-  (lowercase camelCase, e.g. `shipmentItemCommandHandler`) — that is the actual routing key
-
 ### One `{Op}{Aggregate}Command.java` per write functionality
 
 Path: `{src}commands/{aggregate}/{Op}{Aggregate}Command.java` — rooted at the **app source root**, not
 at `microservices/{aggregate}/`. See `docs/concepts/commands.md` § "File Location".
 
-- Implements `Command`
+- Extends `Command`
 - Fields: all parameters needed by the service method
 - Constructor, getters
 - Name convention: operation in PascalCase + aggregate name + `Command` (e.g., `CreateShipmentCommand`)
@@ -149,7 +137,8 @@ Path: `{test}sagas/{aggregate}/{Aggregate}ServiceTest.groovy`
 One class per aggregate, covering all its service methods. The class already exists from session
 2.{N}.b with its read-method cases — **append** the write-method cases, do not rewrite the file.
 Follow the template in `docs/concepts/testing.md` § T2 — Service Test. Invoke the
-`*Service` bean directly with a `UnitOfWork` — no saga workflow, no `{Aggregate}Functionalities`.
+`*Service` bean directly with its command, built at the call site around a fresh `UnitOfWork` — no
+saga workflow, no `{Aggregate}Functionalities`.
 
 - Extends `{AppClass}SpockTest`
 - **Per write service method, a happy path**, per `testing.md` § T2 — Service Test (read-back rules)
@@ -308,7 +297,7 @@ Path: `{src}microservices/{aggregate}/coordination/webapi/{Aggregate}Controller.
 
 ## BeanConfigurationSagas — No New Bean, But Check the Existing Ones
 
-The three beans this aggregate needs — `{Aggregate}Service`, `{Aggregate}CommandHandler` and `{Aggregate}Functionalities` — were registered in `{bean-config}` during session 2.{N}.b. This session appends methods to those existing classes, so no *new* bean is required. `{Op}FunctionalitySagas` classes are **not** Spring beans — they are instantiated inline inside `{Aggregate}Functionalities`. **Do not add any `@Bean` method in this session.**
+The two beans this aggregate needs — `{Aggregate}Service` and `{Aggregate}Functionalities` — were registered in `{bean-config}` during session 2.{N}.b. This session appends methods to those existing classes, so no *new* bean is required. `{Op}FunctionalitySagas` classes are **not** Spring beans — they are instantiated inline inside `{Aggregate}Functionalities`. **Do not add any `@Bean` method in this session.**
 
 **Existing `@Bean` methods do change.** A service takes every dependency through its constructor and
 declares no `@Autowired` field (`docs/concepts/service.md` § Injected Dependencies), so a write method
