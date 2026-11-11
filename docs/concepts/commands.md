@@ -207,17 +207,16 @@ public class ShipmentService {
 
 ### Rules
 
-The framework checks the first two at startup and refuses to boot if either is broken. The others
+The framework checks the first three at startup and refuses to boot if any is broken. The others
 are not checked as such. Break one and the failure appears at run time.
 
 | Rule                                                                                                                                                                                                                                                                                     | If broken |
 |------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------|
 | A `@CommandHandler` method has **exactly one parameter, a `Command` subclass**.                                                                                                                                                                                                          | Startup fails: `MISSING_COMMAND_FOR_COMMAND_HANDLER`, naming the method. |
-| **One handler per command type** in a deployable.                                                                                                                                                                                                                                        | Startup fails: `DUPLICATE_COMMAND_HANDLER`, naming the command. |
+| **One handler per command type** in a deployable. A handler inherited from a superclass, or overridden in a subclass, counts once: only the most specific declaration is registered.                                                                                                      | Startup fails: `DUPLICATE_COMMAND_HANDLER`, naming the command. |
+| A service behind a **JDK proxy** declares its `@CommandHandler` methods **on the proxied interface**. Spring Boot's default is CGLIB, where this does not arise; a bare `@EnableTransactionManagement` switches interface-backed beans to JDK proxies. Use `@EnableTransactionManagement(proxyTargetClass = true)` if you declare it. | Startup fails: `COMMAND_HANDLER_NOT_INVOCABLE`, naming the method. |
 | Every `Command` subclass that is sent has a handler.                                                                                                                                                                                                                                     | The send fails: `NO_HANDLER_FOUND_FOR_COMMAND`, naming the command. |
 | The annotation is on a method of a **`@Service` bean**. A domain command targets one aggregate's service, the layer that owns that aggregate, so only `@Service` beans are scanned. Commit, abort and other framework commands are handled by the decorator, not by a `@CommandHandler`. | The annotation is silently ignored; the command then fails with `NO_HANDLER_FOUND_FOR_COMMAND`. |
-| **Do not override** a `@CommandHandler` method in a subclass. Inheriting one unchanged is fine. A handler belongs to one domain's service, so a superclass shared by several services is not expected to hold one.                                                                       | Startup fails with a false `DUPLICATE_COMMAND_HANDLER`: the parent's and the child's method are both counted. |
-| Services that implement an interface must be **proxied with CGLIB**. Spring Boot's default is CGLIB; a bare `@EnableTransactionManagement` switches such beans to JDK proxies. Use `@EnableTransactionManagement(proxyTargetClass = true)` if you declare it.                            | The first command fails with `IllegalArgumentException: object is not an instance of declaring class`. |
 
 **Do not call a `@CommandHandler` method from another method of the same service.** Its parameter
 is a command, so reusing it means constructing one. Move the shared logic into a private helper that

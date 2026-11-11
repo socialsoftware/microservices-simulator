@@ -48,6 +48,42 @@ class CommandHandlerRegistryTest extends SpockTest {
         new CommandDispatcher(registry).dispatch(new InheritedCommand()) == "base"
     }
 
+    def "an overridden handler is registered once and dispatches to the override"() {
+        when: 'the parent and the child both carry @CommandHandler on the same method'
+        def registry = registryFor(OverridingService)
+
+        then: 'no false duplicate: only the most specific declaration is registered'
+        registry.registeredCommandTypes == [InheritedCommand] as Set
+        new CommandDispatcher(registry).dispatch(new InheritedCommand()) == "override"
+    }
+
+    def "a handler behind a JDK proxy is dispatched through the proxy when it is on the interface"() {
+        given:
+        def ctx = context(JdkTransactions, InterfaceBackedTransactionalService)
+        def registry = new CommandHandlerRegistry(ctx)
+        registry.afterSingletonsInstantiated()
+
+        when:
+        new CommandDispatcher(registry).dispatch(new TransactionalCommand())
+
+        then: 'the indexed bean is a JDK proxy, and dispatch went through it'
+        java.lang.reflect.Proxy.isProxyClass(registry.getHandler(TransactionalCommand).bean().getClass())
+        ctx.getBean(StubTransactionManager).begun == 1
+    }
+
+    def "a handler behind a JDK proxy that is not on any proxied interface fails at startup"() {
+        given:
+        def registry = new CommandHandlerRegistry(context(JdkTransactions, ClassOnlyTransactionalService))
+
+        when:
+        registry.afterSingletonsInstantiated()
+
+        then: 'it fails at boot, not with IllegalArgumentException on the first command'
+        def e = thrown(SimulatorException)
+        e.errorMessage == SimulatorErrorMessage.COMMAND_HANDLER_NOT_INVOCABLE
+        e.message.contains("ClassOnlyTransactionalService.handle")
+    }
+
     def "a handler that does not take exactly one Command fails at startup: #shape"() {
         when:
         registryFor(service)

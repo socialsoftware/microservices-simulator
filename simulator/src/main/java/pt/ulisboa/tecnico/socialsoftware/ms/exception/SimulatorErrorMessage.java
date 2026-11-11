@@ -31,5 +31,6 @@ public final class SimulatorErrorMessage {
     public static final String NO_HANDLER_FOUND_FOR_COMMAND = "No @CommandHandler annotation found for command: %s";
     public static final String MISSING_COMMAND_FOR_COMMAND_HANDLER = "Method annotated with @CommandHandler must declare exactly one Command parameter: %s";
     public static final String DUPLICATE_COMMAND_HANDLER = "Duplicate @CommandHandler annotation found for command: %s";
+    public static final String COMMAND_HANDLER_NOT_INVOCABLE = "@CommandHandler method cannot be invoked through its bean proxy (declare it on the proxied interface, or use proxyTargetClass = true): %s";
 
 }

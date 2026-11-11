@@ -140,6 +140,22 @@ class CommandHandlingFixtures {
         }
     }
 
+    interface UnrelatedContract {
+        void somethingElse()
+    }
+
+    /** JDK-proxied (it implements an interface), but the handler is not on that interface. */
+    @Service
+    static class ClassOnlyTransactionalService implements UnrelatedContract {
+        void somethingElse() {}
+
+        @CommandHandler
+        @Transactional
+        Boolean handle(TransactionalCommand command) {
+            TransactionSynchronizationManager.isActualTransactionActive()
+        }
+    }
+
     static class StubTransactionManager implements PlatformTransactionManager {
         int begun = 0
 
