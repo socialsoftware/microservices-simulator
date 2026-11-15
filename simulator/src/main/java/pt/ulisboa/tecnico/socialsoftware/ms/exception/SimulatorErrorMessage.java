@@ -33,4 +33,10 @@ public final class SimulatorErrorMessage {
     public static final String DUPLICATE_COMMAND_HANDLER = "Duplicate @CommandHandler annotation found for command: %s";
     public static final String COMMAND_HANDLER_NOT_INVOCABLE = "@CommandHandler method cannot be invoked through its bean proxy (declare it on the proxied interface, or use proxyTargetClass = true): %s";
 
+    public static final String INVALID_EVENT_HANDLER_SIGNATURE = "Method annotated with @EventHandler must declare exactly (Integer consumerAggregateId, <concrete Event subtype> event): %s";
+    public static final String MISSING_EVENT_CONSUMER_FOR_EVENT_HANDLER = "Class declaring @EventHandler methods must be annotated with @EventConsumer: %s";
+    public static final String INVALID_EVENT_CONSUMER = "@EventConsumer must name an @Entity aggregate type other than Aggregate itself: %s";
+    public static final String DUPLICATE_EVENT_HANDLER = "Duplicate @EventHandler annotation found for consumer/event: %s";
+    public static final String EVENT_HANDLER_NOT_INVOCABLE = "@EventHandler method cannot be invoked through its bean proxy (declare it on the proxied interface, or use proxyTargetClass = true): %s";
+
 }
