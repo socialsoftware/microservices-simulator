@@ -7,6 +7,10 @@ import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventService;
 import java.util.List;
 import java.util.Set;
 
+/**
+ * @deprecated replaced by {@link pt.ulisboa.tecnico.socialsoftware.ms.notification.EventPoller}.
+ */
+@Deprecated(forRemoval = true)
 @Service
 public class EventApplicationService {
     @Autowired

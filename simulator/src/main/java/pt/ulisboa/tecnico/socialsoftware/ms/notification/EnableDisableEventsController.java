@@ -25,12 +25,16 @@ public class EnableDisableEventsController {
     @Autowired(required = false)
     private List<EventHandling> eventHandlings = Collections.emptyList();
 
+    @Autowired
+    private EventPollingScheduler eventPollingScheduler;
+
     @GetMapping("/start")
     public String startSchedule() {
         logger.info("EnableDisableEventsController: startSchedule() called with {} event handlers", eventHandlings.size());
         for (EventHandling eventHandling : eventHandlings) {
             postProcessor.postProcessAfterInitialization(eventHandling, SCHEDULED_TASKS);
         }
+        eventPollingScheduler.start();
         return "OK";
     }
 
@@ -40,6 +44,7 @@ public class EnableDisableEventsController {
         for (EventHandling eventHandling : eventHandlings) {
             postProcessor.postProcessBeforeDestruction(eventHandling, SCHEDULED_TASKS);
         }
+        eventPollingScheduler.stop();
         return "OK";
     }
 }

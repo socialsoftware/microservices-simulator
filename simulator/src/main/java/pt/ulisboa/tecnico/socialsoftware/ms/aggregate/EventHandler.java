@@ -8,6 +8,10 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+/**
+ * @deprecated annotate the handling method with {@link pt.ulisboa.tecnico.socialsoftware.ms.notification.EventHandler} instead.
+ */
+@Deprecated(forRemoval = true)
 public abstract class EventHandler {
    private final JpaRepository<? extends Aggregate, Integer> aggregateRepository;
 
