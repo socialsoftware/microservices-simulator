@@ -5,7 +5,6 @@ import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import pt.ulisboa.tecnico.socialsoftware.ms.aggregate.Aggregate;
-import pt.ulisboa.tecnico.socialsoftware.ms.aggregate.Event;
 import pt.ulisboa.tecnico.socialsoftware.ms.aggregate.EventSubscription;
 import pt.ulisboa.tecnico.socialsoftware.ms.exception.SimulatorErrorMessage;
 import pt.ulisboa.tecnico.socialsoftware.ms.exception.SimulatorException;
@@ -34,8 +33,7 @@ public class SubscriberAggregateReader {
     @Transactional(readOnly = true)
     public Set<EventSubscription> getEventSubscriptions(
         Class<? extends Aggregate> consumerType,
-        Integer aggregateId,
-        Class<? extends Event> eventType)
+        Integer aggregateId)
     {
         return entityManager
             .createQuery(
@@ -47,7 +45,7 @@ public class SubscriberAggregateReader {
             .setMaxResults(1)
             .getResultStream()
             .findFirst()
-            .map(aggregate -> aggregate.getEventSubscriptionsByEventType(eventType.getSimpleName()))
+            .map(Aggregate::getEventSubscriptions)
             .orElse(Collections.emptySet());
     }
 

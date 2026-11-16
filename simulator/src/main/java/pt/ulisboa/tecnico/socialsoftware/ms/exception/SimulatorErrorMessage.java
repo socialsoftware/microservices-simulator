@@ -37,7 +37,8 @@ public final class SimulatorErrorMessage {
     public static final String MISSING_EVENT_CONSUMER_FOR_EVENT_HANDLER = "Class declaring @EventHandler methods must be annotated with @EventConsumer: %s";
     public static final String INVALID_EVENT_CONSUMER = "@EventConsumer must name an @Entity aggregate type other than Aggregate itself: %s";
     public static final String DUPLICATE_EVENT_HANDLER = "Duplicate @EventHandler annotation found for consumer/event: %s";
-    public static final String EVENT_CONSUMER_NOT_MANAGED = "@EventConsumer %s is not an entity of this service's persistence unit, so its subscribers cannot be read";
+    public static final String NO_HANDLER_FOUND_FOR_EVENT = "No @EventHandler annotation found for consumer/event: %s";
+    public static final String EVENT_CONSUMER_NOT_MANAGED ="@EventConsumer %s is not an entity of this service's persistence unit, so its subscribers cannot be read";
     public static final String EVENT_HANDLER_NOT_INVOCABLE = "@EventHandler method cannot be invoked through its bean proxy (declare it on the proxied interface, or use proxyTargetClass = true): %s";
 
 }

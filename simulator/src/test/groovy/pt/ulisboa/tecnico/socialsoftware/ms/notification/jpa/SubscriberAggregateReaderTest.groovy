@@ -69,9 +69,7 @@ class SubscriberAggregateReaderTest extends SpockTest {
                 new SagaReaderConsumer(1, 2L, ACTIVE, 102))
 
         expect:
-        subscribedIds(reader.getEventSubscriptions(
-                ReaderConsumer,
-                1, EventHandlingFixtures.PingEvent)) == [103] as Set
+        subscribedIds(reader.getEventSubscriptions(ReaderConsumer, 1)) == [103] as Set
     }
 
     def "an older ACTIVE version is used when the newest one is not ACTIVE"() {
@@ -81,10 +79,7 @@ class SubscriberAggregateReaderTest extends SpockTest {
                 new SagaReaderConsumer(1, 2L, DELETED, 102))
 
         expect:
-        subscribedIds(reader.getEventSubscriptions(
-                ReaderConsumer,
-                1,
-                EventHandlingFixtures.PingEvent)) == [100] as Set
+        subscribedIds(reader.getEventSubscriptions(ReaderConsumer, 1)) == [100] as Set
     }
 
     def "a null version counts as the newest"() {
@@ -94,10 +89,7 @@ class SubscriberAggregateReaderTest extends SpockTest {
                 new SagaReaderConsumer(1, null, ACTIVE, 199))
 
         expect:
-        subscribedIds(reader.getEventSubscriptions(
-                ReaderConsumer,
-                1,
-                EventHandlingFixtures.PingEvent)) == [199] as Set
+        subscribedIds(reader.getEventSubscriptions(ReaderConsumer, 1)) == [199] as Set
     }
 
     def "an aggregate with no ACTIVE version, or no rows at all, has no subscriptions"() {
@@ -107,22 +99,19 @@ class SubscriberAggregateReaderTest extends SpockTest {
                 new SagaReaderConsumer(1, 2L, DELETED, 102))
 
         expect:
-        reader.getEventSubscriptions(
-                ReaderConsumer, 1, EventHandlingFixtures.PingEvent).isEmpty()
-        reader.getEventSubscriptions(
-                ReaderConsumer, 42, EventHandlingFixtures.PingEvent).isEmpty()
+        reader.getEventSubscriptions(ReaderConsumer, 1).isEmpty()
+        reader.getEventSubscriptions(ReaderConsumer, 42).isEmpty()
     }
 
-    def "only the subscriptions to the requested event type are returned, matched by simple name"() {
+    def "every subscription of the aggregate is returned, whatever its event type"() {
         given:
         persist(new CausalReaderConsumer(2, 1L, ACTIVE, 200))
 
         when:
-        def subscriptions = reader.getEventSubscriptions(
-                ReaderConsumer, 2, EventHandlingFixtures.PongEvent)
+        def subscriptions = reader.getEventSubscriptions(ReaderConsumer, 2)
 
         then:
-        subscriptions*.eventType == ["PongEvent"]
+        subscriptions*.eventType as Set == ["PingEvent", "PongEvent"] as Set
         subscribedIds(subscriptions) == [200] as Set
     }
 
@@ -138,6 +127,6 @@ class SubscriberAggregateReaderTest extends SpockTest {
         where:
         method                  | call
         "getAggregateIds"       | { SubscriberAggregateReader r -> r.getAggregateIds(EventHandlingFixtures.SagaTestConsumer) }
-        "getEventSubscriptions" | { SubscriberAggregateReader r -> r.getEventSubscriptions(EventHandlingFixtures.SagaTestConsumer, 1, EventHandlingFixtures.PingEvent) }
+        "getEventSubscriptions" | { SubscriberAggregateReader r -> r.getEventSubscriptions(EventHandlingFixtures.SagaTestConsumer, 1) }
     }
 }
