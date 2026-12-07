@@ -3,11 +3,13 @@ package pt.ulisboa.tecnico.socialsoftware.quizzes.sagas.coordination.execution
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest
 import org.springframework.boot.test.context.TestConfiguration
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventPoller
 import pt.ulisboa.tecnico.socialsoftware.quizzes.BeanConfigurationSagas
 import pt.ulisboa.tecnico.socialsoftware.quizzes.QuizzesSpockTest
+import pt.ulisboa.tecnico.socialsoftware.quizzes.events.DeleteUserEvent
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.execution.aggregate.CourseExecutionDto
+import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.execution.aggregate.Execution
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.execution.coordination.functionalities.ExecutionFunctionalities
-import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.execution.notification.handling.CourseExecutionEventHandling
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.user.aggregate.UserDto
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.user.coordination.functionalities.UserFunctionalities
 
@@ -19,7 +21,7 @@ class DeleteUserFromCourseExecutionTest extends QuizzesSpockTest {
     @Autowired
     private UserFunctionalities userFunctionalities
     @Autowired
-    private CourseExecutionEventHandling courseExecutionEventHandling
+    private EventPoller eventPoller
 
     private CourseExecutionDto courseExecutionDto
     private UserDto userDto
@@ -43,7 +45,7 @@ class DeleteUserFromCourseExecutionTest extends QuizzesSpockTest {
     }
 
     /*
-     * This test covers the event-driven removal path: DeleteUserEvent → handleRemoveUserEvents()
+     * This test covers the event-driven removal path: DeleteUserEvent → eventPoller.poll(Execution, DeleteUserEvent)
      * → removeUser() → student.setActive(false).
      *
      * If allStudentsAreActive() were uncommented in verifyInvariants(), this test would fail
@@ -56,7 +58,7 @@ class DeleteUserFromCourseExecutionTest extends QuizzesSpockTest {
         userFunctionalities.deleteUser(userDto.getAggregateId())
 
         when: 'delete user event is processed'
-        courseExecutionEventHandling.handleRemoveUserEvents()
+        eventPoller.poll(Execution, DeleteUserEvent)
 
         then: 'student is inactive in execution after event processing'
         def result = courseExecutionFunctionalities.getCourseExecutionByAggregateId(courseExecutionDto.getAggregateId())

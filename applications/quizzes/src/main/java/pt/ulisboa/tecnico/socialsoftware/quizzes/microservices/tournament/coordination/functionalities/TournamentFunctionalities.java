@@ -6,6 +6,8 @@ import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 import pt.ulisboa.tecnico.socialsoftware.ms.TransactionalModel;
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandGateway;
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventConsumer;
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventHandler;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.causal.unitOfWork.CausalUnitOfWork;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.causal.unitOfWork.CausalUnitOfWorkService;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.SagaUnitOfWork;
@@ -16,6 +18,7 @@ import pt.ulisboa.tecnico.socialsoftware.quizzes.commands.user.GetUserByIdComman
 import pt.ulisboa.tecnico.socialsoftware.quizzes.events.*;
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.exception.QuizzesException;
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.quiz.aggregate.QuizDto;
+import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.tournament.aggregate.Tournament;
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.tournament.aggregate.TournamentDto;
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.tournament.coordination.causal.*;
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.tournament.coordination.sagas.*;
@@ -32,6 +35,7 @@ import static pt.ulisboa.tecnico.socialsoftware.ms.TransactionalModel.TCC;
 import static pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.exception.QuizzesErrorMessage.*;
 
 @Service
+@EventConsumer(Tournament.class)
 public class TournamentFunctionalities {
     @Autowired
     private TournamentService tournamentService; // testing
@@ -61,6 +65,7 @@ public class TournamentFunctionalities {
         }
     }
 
+    @EventHandler
     public void anonymizeStudent(Integer tournamentAggregateId, AnonymizeStudentEvent event) {
         String functionalityName = new Throwable().getStackTrace()[0].getMethodName();
         switch (workflowType) {
@@ -85,6 +90,7 @@ public class TournamentFunctionalities {
         }
     }
 
+    @EventHandler
     public void updateTopic(Integer tournamentAggregateId, UpdateTopicEvent event) {
         String functionalityName = new Throwable().getStackTrace()[0].getMethodName();
         switch (workflowType) {
@@ -107,6 +113,7 @@ public class TournamentFunctionalities {
         }
     }
 
+    @EventHandler
     public void deleteTopic(Integer tournamentAggregateId, DeleteTopicEvent event) {
         String functionalityName = new Throwable().getStackTrace()[0].getMethodName();
         switch (workflowType) {
@@ -129,6 +136,7 @@ public class TournamentFunctionalities {
         }
     }
 
+    @EventHandler
     public void updateParticipantAnswer(Integer tournamentAggregateId, QuizAnswerQuestionAnswerEvent event) {
         String functionalityName = new Throwable().getStackTrace()[0].getMethodName();
         switch (workflowType) {
@@ -153,6 +161,7 @@ public class TournamentFunctionalities {
         }
     }
 
+    @EventHandler
     public void disenrollStudent(Integer tournamentAggregateId, DisenrollStudentFromCourseExecutionEvent event) {
         String functionalityName = new Throwable().getStackTrace()[0].getMethodName();
         switch (workflowType) {
@@ -177,6 +186,7 @@ public class TournamentFunctionalities {
         }
     }
 
+    @EventHandler
     public void invalidateQuiz(Integer tournamentAggregateId, InvalidateQuizEvent event) {
         String functionalityName = new Throwable().getStackTrace()[0].getMethodName();
         switch (workflowType) {
@@ -199,6 +209,7 @@ public class TournamentFunctionalities {
         }
     }
 
+    @EventHandler
     public void updateStudentName(Integer tournamentAggregateId, UpdateStudentNameEvent event) {
         String functionalityName = new Throwable().getStackTrace()[0].getMethodName();
         switch (workflowType) {
@@ -413,6 +424,7 @@ public class TournamentFunctionalities {
         }
     }
 
+    @EventHandler
     public void removeCourseExecution(Integer tournamentAggregateId,
             DeleteCourseExecutionEvent deleteCourseExecutionEvent) {
         String functionalityName = new Throwable().getStackTrace()[0].getMethodName();

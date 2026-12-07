@@ -15,7 +15,9 @@ import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.question.aggregat
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.topic.aggregate.TopicDto
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.tournament.aggregate.TournamentDto
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.tournament.coordination.functionalities.TournamentFunctionalities
-import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.tournament.notification.handling.TournamentEventHandling
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventPoller
+import pt.ulisboa.tecnico.socialsoftware.quizzes.events.AnonymizeStudentEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.tournament.aggregate.Tournament
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.user.aggregate.UserDto
 
 @DataJpaTest
@@ -32,7 +34,7 @@ class AnonymizeStudentAndSolveQuizTest extends QuizzesSpockTest {
     private TournamentFunctionalities tournamentFunctionalities
 
     @Autowired
-    private TournamentEventHandling tournamentEventHandling
+    private EventPoller eventPoller
 
     private CourseExecutionDto courseExecutionDto
     private UserDto userCreatorDto, userDto
@@ -78,7 +80,7 @@ class AnonymizeStudentAndSolveQuizTest extends QuizzesSpockTest {
 
         when: 'the user is anonymized after starting the quiz'
         courseExecutionFunctionalities.anonymizeStudent(courseExecutionDto.getAggregateId(), userDto.getAggregateId())
-        tournamentEventHandling.handleAnonymizeStudentEvents()
+        eventPoller.poll(Tournament, AnonymizeStudentEvent)
 
         then: 'the user is anonymized in the course execution'
         def courseExecutionResult = courseExecutionFunctionalities.getCourseExecutionByAggregateId(courseExecutionDto.getAggregateId())

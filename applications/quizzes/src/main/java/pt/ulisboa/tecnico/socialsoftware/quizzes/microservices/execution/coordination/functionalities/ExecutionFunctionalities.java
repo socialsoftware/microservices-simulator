@@ -6,12 +6,16 @@ import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 import pt.ulisboa.tecnico.socialsoftware.ms.TransactionalModel;
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandGateway;
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventConsumer;
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventHandler;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.causal.unitOfWork.CausalUnitOfWork;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.causal.unitOfWork.CausalUnitOfWorkService;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.SagaUnitOfWork;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.SagaUnitOfWorkService;
+import pt.ulisboa.tecnico.socialsoftware.quizzes.events.DeleteUserEvent;
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.exception.QuizzesException;
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.execution.aggregate.CourseExecutionDto;
+import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.execution.aggregate.Execution;
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.execution.coordination.causal.*;
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.execution.coordination.sagas.*;
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.user.aggregate.UserDto;
@@ -25,6 +29,7 @@ import static pt.ulisboa.tecnico.socialsoftware.ms.TransactionalModel.TCC;
 import static pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.exception.QuizzesErrorMessage.*;
 
 @Service
+@EventConsumer(Execution.class)
 public class ExecutionFunctionalities {
     @Autowired(required = false)
     private SagaUnitOfWorkService sagaUnitOfWorkService;
@@ -261,8 +266,10 @@ public class ExecutionFunctionalities {
         }
     }
 
-    public void removeUserFromCourseExecution(Integer executionAggregateId, Integer userAggregateId) {
+    @EventHandler
+    public void removeUserFromCourseExecution(Integer executionAggregateId, DeleteUserEvent event) {
         String functionalityName = new Throwable().getStackTrace()[0].getMethodName();
+        Integer userAggregateId = event.getPublisherAggregateId();
         switch (workflowType) {
             case SAGAS:
                 SagaUnitOfWork sagaUnitOfWork = sagaUnitOfWorkService.createUnitOfWork(functionalityName);

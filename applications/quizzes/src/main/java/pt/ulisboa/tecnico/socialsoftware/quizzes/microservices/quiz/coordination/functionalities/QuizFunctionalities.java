@@ -6,6 +6,8 @@ import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 import pt.ulisboa.tecnico.socialsoftware.ms.TransactionalModel;
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandGateway;
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventConsumer;
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventHandler;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.causal.unitOfWork.CausalUnitOfWork;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.causal.unitOfWork.CausalUnitOfWorkService;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.SagaUnitOfWork;
@@ -14,6 +16,7 @@ import pt.ulisboa.tecnico.socialsoftware.quizzes.events.DeleteCourseExecutionEve
 import pt.ulisboa.tecnico.socialsoftware.quizzes.events.DeleteQuestionEvent;
 import pt.ulisboa.tecnico.socialsoftware.quizzes.events.UpdateQuestionEvent;
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.exception.QuizzesException;
+import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.quiz.aggregate.Quiz;
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.quiz.aggregate.QuizDto;
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.quiz.coordination.causal.*;
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.quiz.coordination.sagas.*;
@@ -26,6 +29,7 @@ import static pt.ulisboa.tecnico.socialsoftware.ms.TransactionalModel.TCC;
 import static pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.exception.QuizzesErrorMessage.UNDEFINED_TRANSACTIONAL_MODEL;
 
 @Service
+@EventConsumer(Quiz.class)
 public class QuizFunctionalities {
     @Autowired(required = false)
     private SagaUnitOfWorkService sagaUnitOfWorkService;
@@ -138,6 +142,7 @@ public class QuizFunctionalities {
         }
     }
 
+    @EventHandler
     public void removeCourseExecutionFromQuiz(Integer quizAggregateId, DeleteCourseExecutionEvent event) {
         String functionalityName = new Throwable().getStackTrace()[0].getMethodName();
         switch (workflowType) {
@@ -160,6 +165,7 @@ public class QuizFunctionalities {
         }
     }
 
+    @EventHandler
     public void updateQuestionInQuiz(Integer quizAggregateId, UpdateQuestionEvent event) {
         String functionalityName = new Throwable().getStackTrace()[0].getMethodName();
         switch (workflowType) {
@@ -182,6 +188,7 @@ public class QuizFunctionalities {
         }
     }
 
+    @EventHandler
     public void removeQuizQuestion(Integer quizAggregateId, DeleteQuestionEvent event) {
         String functionalityName = new Throwable().getStackTrace()[0].getMethodName();
         switch (workflowType) {

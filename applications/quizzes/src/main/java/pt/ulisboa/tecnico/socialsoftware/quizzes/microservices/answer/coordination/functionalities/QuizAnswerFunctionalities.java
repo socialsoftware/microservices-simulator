@@ -6,11 +6,19 @@ import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 import pt.ulisboa.tecnico.socialsoftware.ms.TransactionalModel;
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandGateway;
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventConsumer;
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventHandler;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.causal.unitOfWork.CausalUnitOfWork;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.causal.unitOfWork.CausalUnitOfWorkService;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.SagaUnitOfWork;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.SagaUnitOfWorkService;
+import pt.ulisboa.tecnico.socialsoftware.quizzes.events.AnonymizeStudentEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzes.events.DeleteCourseExecutionEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzes.events.DisenrollStudentFromCourseExecutionEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzes.events.InvalidateQuizEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzes.events.UpdateStudentNameEvent;
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.answer.aggregate.QuestionAnswerDto;
+import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.answer.aggregate.QuizAnswer;
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.answer.aggregate.QuizAnswerFactory;
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.answer.coordination.causal.*;
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.answer.coordination.sagas.*;
@@ -23,6 +31,7 @@ import static pt.ulisboa.tecnico.socialsoftware.ms.TransactionalModel.TCC;
 import static pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.exception.QuizzesErrorMessage.UNDEFINED_TRANSACTIONAL_MODEL;
 
 @Service
+@EventConsumer(QuizAnswer.class)
 public class QuizAnswerFunctionalities {
     @Autowired(required = false)
     private SagaUnitOfWorkService sagaUnitOfWorkService;
@@ -120,9 +129,11 @@ public class QuizAnswerFunctionalities {
         }
     }
 
-    public void removeUserFromQuizAnswer(Integer quizAnswerAggregateId, Integer userAggregateId,
-            Long publisherAggregateVersion) {
+    @EventHandler
+    public void removeUserFromQuizAnswer(Integer quizAnswerAggregateId, DisenrollStudentFromCourseExecutionEvent event) {
         String functionalityName = new Throwable().getStackTrace()[0].getMethodName();
+        Integer userAggregateId = event.getPublisherAggregateId();
+        Long publisherAggregateVersion = event.getPublisherAggregateVersion();
         switch (workflowType) {
             case SAGAS:
                 SagaUnitOfWork sagaUnitOfWork = sagaUnitOfWorkService.createUnitOfWork(functionalityName);
@@ -166,6 +177,16 @@ public class QuizAnswerFunctionalities {
         }
     }
 
+    @EventHandler
+    public void removeQuizAnswer(Integer quizAnswerAggregateId, DeleteCourseExecutionEvent event) {
+        removeQuizAnswer(quizAnswerAggregateId);
+    }
+
+    @EventHandler
+    public void removeQuizAnswer(Integer quizAnswerAggregateId, InvalidateQuizEvent event) {
+        removeQuizAnswer(quizAnswerAggregateId);
+    }
+
     public void removeQuizAnswer(Integer quizAnswerAggregateId) {
         String functionalityName = new Throwable().getStackTrace()[0].getMethodName();
         switch (workflowType) {
@@ -184,6 +205,18 @@ public class QuizAnswerFunctionalities {
             default:
                 throw new QuizzesException(UNDEFINED_TRANSACTIONAL_MODEL);
         }
+    }
+
+    @EventHandler
+    public void updateUserNameInQuizAnswer(Integer quizAnswerAggregateId, UpdateStudentNameEvent event) {
+        updateUserNameInQuizAnswer(quizAnswerAggregateId, event.getPublisherAggregateId(),
+                event.getPublisherAggregateVersion(), event.getStudentAggregateId(), event.getUpdatedName());
+    }
+
+    @EventHandler
+    public void updateUserNameInQuizAnswer(Integer quizAnswerAggregateId, AnonymizeStudentEvent event) {
+        updateUserNameInQuizAnswer(quizAnswerAggregateId, event.getPublisherAggregateId(),
+                event.getPublisherAggregateVersion(), event.getStudentAggregateId(), event.getName());
     }
 
     public void updateUserNameInQuizAnswer(Integer quizAnswerAggregateId, Integer publisherAggregateId,

@@ -20,7 +20,9 @@ import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.topic.aggregate.T
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.tournament.aggregate.TournamentDto
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.tournament.coordination.functionalities.TournamentFunctionalities
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.tournament.coordination.sagas.AddParticipantFunctionalitySagas
-import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.tournament.notification.handling.TournamentEventHandling
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventPoller
+import pt.ulisboa.tecnico.socialsoftware.quizzes.events.UpdateStudentNameEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.tournament.aggregate.Tournament
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.tournament.service.TournamentService
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.user.aggregate.UserDto
 
@@ -51,7 +53,7 @@ class HandleEventBehaviour extends QuizzesSpockTest {
     public TraceService traceService
 
     @Autowired
-    private TournamentEventHandling tournamentEventHandling
+    private EventPoller eventPoller
 
     private CourseExecutionDto courseExecutionDto
     private UserDto userCreatorDto, userDto
@@ -111,7 +113,7 @@ class HandleEventBehaviour extends QuizzesSpockTest {
         courseExecutionFunctionalities.updateStudentName(courseExecutionDto.getAggregateId(), userCreatorDto.getAggregateId(), updateNameDto)
 
         when: 'event is finally processed it updates the creator name'
-        tournamentEventHandling.handleUpdateStudentNameEvent()
+        eventPoller.poll(Tournament, UpdateStudentNameEvent)
         then: ''
         thrown(SimulatorException)
 

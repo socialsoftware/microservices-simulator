@@ -27,7 +27,9 @@ import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.topic.service.Top
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.tournament.aggregate.TournamentDto
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.tournament.coordination.functionalities.TournamentFunctionalities
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.tournament.coordination.sagas.UpdateTournamentFunctionalitySagas
-import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.tournament.notification.handling.TournamentEventHandling
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventPoller
+import pt.ulisboa.tecnico.socialsoftware.quizzes.events.AnonymizeStudentEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.tournament.aggregate.Tournament
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.tournament.service.TournamentService
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.user.aggregate.UserDto
 
@@ -48,7 +50,7 @@ class AnonymizeStudentAndUpdateTournamentTest extends QuizzesSpockTest {
     private CourseExecutionFactory courseExecutionFactory
 
     @Autowired
-    private TournamentEventHandling tournamentEventHandling
+    private EventPoller eventPoller
 
     @Autowired
     private ExecutionFunctionalities courseExecutionFunctionalities
@@ -124,7 +126,7 @@ class AnonymizeStudentAndUpdateTournamentTest extends QuizzesSpockTest {
         tournamentDtoResult.creator.username == userCreatorDto.username
 
         when: 'tournament processes event to anonymize the creator'
-        tournamentEventHandling.handleAnonymizeStudentEvents()
+        eventPoller.poll(Tournament, AnonymizeStudentEvent)
         then: 'the tournament is inactive and the creator anonymized'
         def tournamentDtoResult2 = tournamentFunctionalities.findTournament(tournamentDto.getAggregateId())
         tournamentDtoResult2.state == Aggregate.AggregateState.INACTIVE.toString()
@@ -147,7 +149,7 @@ class AnonymizeStudentAndUpdateTournamentTest extends QuizzesSpockTest {
         courseExecutionDtoResult.getStudents().find{it.aggregateId == userCreatorDto.aggregateId}.username == ANONYMOUS
 
         then: 'tournament processes event to anonymize the creator'
-        tournamentEventHandling.handleAnonymizeStudentEvents()
+        eventPoller.poll(Tournament, AnonymizeStudentEvent)
         and: 'the tournament is inactive and the creator anonymized'
         def tournamentDtoResult2 = tournamentFunctionalities.findTournament(tournamentDto.getAggregateId())
         tournamentDtoResult2.state == Aggregate.AggregateState.INACTIVE.toString()
@@ -189,7 +191,7 @@ class AnonymizeStudentAndUpdateTournamentTest extends QuizzesSpockTest {
         tournamentDtoResult.creator.username == userCreatorDto.username
 
         then: 'tournament processes event to anonymize the creator'
-        tournamentEventHandling.handleAnonymizeStudentEvents()
+        eventPoller.poll(Tournament, AnonymizeStudentEvent)
         and: 'the tournament is inactive and the creator anonymized'
         def tournamentDtoResult2 = tournamentFunctionalities.findTournament(tournamentDto.getAggregateId())
         tournamentDtoResult2.state == Aggregate.AggregateState.INACTIVE.toString()
@@ -227,7 +229,7 @@ class AnonymizeStudentAndUpdateTournamentTest extends QuizzesSpockTest {
         quizDto.questionDtos.size() == 3
 
         when: 'tournament processes event to anonymize the creator'
-        tournamentEventHandling.handleAnonymizeStudentEvents()
+        eventPoller.poll(Tournament, AnonymizeStudentEvent)
         then: 'the tournament is inactive and the creator anonymized'
         def tournamentDtoResult2 = tournamentFunctionalities.findTournament(tournamentDto.getAggregateId())
         tournamentDtoResult2.state == Aggregate.AggregateState.INACTIVE.toString()
@@ -253,7 +255,7 @@ class AnonymizeStudentAndUpdateTournamentTest extends QuizzesSpockTest {
         courseExecutionDtoResult.getStudents().find{it.aggregateId == userCreatorDto.aggregateId}.username == ANONYMOUS
 
         when: 'tournament processes event to anonymize the creator'
-        tournamentEventHandling.handleAnonymizeStudentEvents()
+        eventPoller.poll(Tournament, AnonymizeStudentEvent)
         then: 'the tournament is being updated'
         def error = thrown(SimulatorException)
         error.errorMessage == SimulatorErrorMessage.AGGREGATE_BEING_USED_IN_OTHER_SAGA
@@ -268,7 +270,7 @@ class AnonymizeStudentAndUpdateTournamentTest extends QuizzesSpockTest {
         quizDto.questionDtos.size() == 3
 
         when: 'tournament processes event to anonymize the creator'
-        tournamentEventHandling.handleAnonymizeStudentEvents()
+        eventPoller.poll(Tournament, AnonymizeStudentEvent)
         then: 'tournament becomes inactive'
         def tournamentDtoResult = tournamentFunctionalities.findTournament(tournamentDto.getAggregateId())
         tournamentDtoResult.state == Aggregate.AggregateState.INACTIVE.toString()
@@ -302,7 +304,7 @@ class AnonymizeStudentAndUpdateTournamentTest extends QuizzesSpockTest {
         quizDto.questionDtos.size() == 3
 
         when: 'tournament processes event to anonymize the creator'
-        tournamentEventHandling.handleAnonymizeStudentEvents()
+        eventPoller.poll(Tournament, AnonymizeStudentEvent)
         then: 'the tournament is inactive and the creator anonymized'
         def tournamentDtoResult = tournamentFunctionalities.findTournament(tournamentDto.getAggregateId())
         tournamentDtoResult.state == Aggregate.AggregateState.INACTIVE.toString()
@@ -328,7 +330,7 @@ class AnonymizeStudentAndUpdateTournamentTest extends QuizzesSpockTest {
         courseExecutionDtoResult.getStudents().find{it.aggregateId == userCreatorDto.aggregateId}.username == ANONYMOUS
 
         when: 'tournament processes event to anonymize the creator but does not anonymize the updated'
-        tournamentEventHandling.handleAnonymizeStudentEvents()
+        eventPoller.poll(Tournament, AnonymizeStudentEvent)
         then: 'the tournament is being updated'
         def error = thrown(SimulatorException)
         error.errorMessage == SimulatorErrorMessage.AGGREGATE_BEING_USED_IN_OTHER_SAGA
@@ -344,7 +346,7 @@ class AnonymizeStudentAndUpdateTournamentTest extends QuizzesSpockTest {
         quizDto.questionDtos.size() == 3
 
         when: 'tournament retry to process the event to anonymize the creator'
-        tournamentEventHandling.handleAnonymizeStudentEvents()
+        eventPoller.poll(Tournament, AnonymizeStudentEvent)
         then: 'tournament is inactive'
         def tournamentDtoResult = tournamentFunctionalities.findTournament(tournamentDto.getAggregateId())
         tournamentDtoResult.state == Aggregate.AggregateState.INACTIVE.toString()
@@ -387,7 +389,7 @@ class AnonymizeStudentAndUpdateTournamentTest extends QuizzesSpockTest {
         sagaStateOf(quizDto.aggregateId) == GenericSagaState.NOT_IN_SAGA
 
         when: 'tournament processes event to anonymize the creator'
-        tournamentEventHandling.handleAnonymizeStudentEvents()
+        eventPoller.poll(Tournament, AnonymizeStudentEvent)
         then: 'the tournament is inactive and the creator anonymized'
         def tournamentDtoResult = tournamentFunctionalities.findTournament(tournamentDto.getAggregateId())
         tournamentDtoResult.state == Aggregate.AggregateState.INACTIVE.toString()
@@ -413,7 +415,7 @@ class AnonymizeStudentAndUpdateTournamentTest extends QuizzesSpockTest {
         courseExecutionDtoResult.getStudents().find{it.aggregateId == userCreatorDto.aggregateId}.username == ANONYMOUS
 
         when: 'tournament processes event to anonymize the creator'
-        tournamentEventHandling.handleAnonymizeStudentEvents()
+        eventPoller.poll(Tournament, AnonymizeStudentEvent)
         then: 'the tournament is being updated'
         def error = thrown(SimulatorException)
         error.errorMessage == SimulatorErrorMessage.AGGREGATE_BEING_USED_IN_OTHER_SAGA
@@ -435,7 +437,7 @@ class AnonymizeStudentAndUpdateTournamentTest extends QuizzesSpockTest {
         sagaStateOf(quizDto.aggregateId) == GenericSagaState.NOT_IN_SAGA
 
         when: 'tournament processes event to anonymize the creator'
-        tournamentEventHandling.handleAnonymizeStudentEvents()
+        eventPoller.poll(Tournament, AnonymizeStudentEvent)
         then: 'the tournament is inactive and the creator anonymized'
         def tournamentDtoResult = tournamentFunctionalities.findTournament(tournamentDto.getAggregateId())
         tournamentDtoResult.state == Aggregate.AggregateState.INACTIVE.toString()

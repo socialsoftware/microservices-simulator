@@ -20,7 +20,9 @@ import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.topic.aggregate.T
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.tournament.aggregate.Tournament
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.tournament.aggregate.TournamentDto
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.tournament.coordination.functionalities.TournamentFunctionalities
-import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.tournament.notification.handling.TournamentEventHandling
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventPoller
+import pt.ulisboa.tecnico.socialsoftware.quizzes.events.AnonymizeStudentEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzes.events.UpdateStudentNameEvent
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.user.aggregate.UserDto
 
 @DataJpaTest
@@ -41,7 +43,7 @@ class TournamentFunctionalityCausalTest extends QuizzesSpockTest {
     private IVersionService versionService;
 
     @Autowired
-    private TournamentEventHandling tournamentEventHandling
+    private EventPoller eventPoller
 
     private CourseExecutionDto courseExecutionDto
     private UserDto userCreatorDto, userDto
@@ -107,7 +109,7 @@ class TournamentFunctionalityCausalTest extends QuizzesSpockTest {
         courseExecutionFunctionalities.updateStudentName(courseExecutionDto.getAggregateId(), userDto.getAggregateId(), updateNameDto)
 
         when: 'update name event is processed'
-        tournamentEventHandling.handleUpdateStudentNameEvent()
+        eventPoller.poll(Tournament, UpdateStudentNameEvent)
 
         then: 'the name is updated in course execution'
         def courseExecutionDtoResult = courseExecutionFunctionalities.getCourseExecutionByAggregateId(courseExecutionDto.getAggregateId())
@@ -128,7 +130,7 @@ class TournamentFunctionalityCausalTest extends QuizzesSpockTest {
         courseExecutionFunctionalities.updateStudentName(courseExecutionDto.getAggregateId(), userDto.getAggregateId(), updateNameDto)
 
         when: 'update name event is processed such that the participant is updated in tournament'
-        tournamentEventHandling.handleUpdateStudentNameEvent();
+        eventPoller.poll(Tournament, UpdateStudentNameEvent);
 
         then: 'the name is updated in course execution'
         def courseExecutionDtoResult = courseExecutionFunctionalities.getCourseExecutionByAggregateId(courseExecutionDto.getAggregateId())
@@ -144,14 +146,14 @@ class TournamentFunctionalityCausalTest extends QuizzesSpockTest {
         updateNameDto.setName(UPDATED_NAME)
         courseExecutionFunctionalities.updateStudentName(courseExecutionDto.getAggregateId(), userDto.getAggregateId(), updateNameDto)
         and: 'try to process update name event but there are no subscribers'
-        tournamentEventHandling.handleUpdateStudentNameEvent();
+        eventPoller.poll(Tournament, UpdateStudentNameEvent);
         and: 'the version number is decreased to simulate concurrency'
         versionService.decrementVersionNumber()
         and: 'student is added to tournament but uses the version without update'
         tournamentFunctionalities.addParticipant(tournamentDto.getAggregateId(), courseExecutionDto.getAggregateId(), userDto.getAggregateId())
 
         when: 'update name event is processed such that the participant is updated in tournament'
-        tournamentEventHandling.handleUpdateStudentNameEvent();
+        eventPoller.poll(Tournament, UpdateStudentNameEvent);
 
         then: 'the name is updated in course execution'
         def courseExecutionDtoResult = courseExecutionFunctionalities.getCourseExecutionByAggregateId(courseExecutionDto.getAggregateId())
@@ -176,7 +178,7 @@ class TournamentFunctionalityCausalTest extends QuizzesSpockTest {
         def error = thrown(SimulatorException)
         error.errorMessage == SimulatorErrorMessage.CANNOT_PERFORM_CAUSAL_READ_DUE_TO_EMITTED_EVENT_NOT_PROCESSED
         and: 'when event is finally processed it updates the creator name'
-        tournamentEventHandling.handleUpdateStudentNameEvent()
+        eventPoller.poll(Tournament, UpdateStudentNameEvent)
         and: 'creator can be added as participant because tournament has processed all events it subscribes from course execution'
         tournamentFunctionalities.addParticipant(tournamentDto.getAggregateId(), courseExecutionDto.getAggregateId(), userCreatorDto.getAggregateId())
         and: 'the name is updated in course execution'
@@ -199,7 +201,7 @@ class TournamentFunctionalityCausalTest extends QuizzesSpockTest {
         courseExecutionFunctionalities.updateStudentName(courseExecutionDto.getAggregateId(), userCreatorDto.getAggregateId(), updateNameDto)
 
         when: 'when event is processed it updates the creator name'
-        tournamentEventHandling.handleUpdateStudentNameEvent()
+        eventPoller.poll(Tournament, UpdateStudentNameEvent)
 
         then: 'the name is update and the creator is a participant'
         def courseExecutionDtoResult = courseExecutionFunctionalities.getCourseExecutionByAggregateId(courseExecutionDto.getAggregateId())
@@ -218,7 +220,7 @@ class TournamentFunctionalityCausalTest extends QuizzesSpockTest {
         updateNameDto.setName(UPDATED_NAME)
         courseExecutionFunctionalities.updateStudentName(courseExecutionDto.getAggregateId(), userCreatorDto.getAggregateId(), updateNameDto)
         and: 'process update name event which updates the name of the creator in the tournament'
-        tournamentEventHandling.handleUpdateStudentNameEvent();
+        eventPoller.poll(Tournament, UpdateStudentNameEvent);
         and: 'the version number is decreased to simulate concurrency'
         versionService.decrementVersionNumber()
 
@@ -253,13 +255,13 @@ class TournamentFunctionalityCausalTest extends QuizzesSpockTest {
 
         when: 'process update name in the tournament that does not have participant, so only the creator is updated, and' +
                 'when merging with the tournament that has participant, creator and participant have different names'
-        tournamentEventHandling.handleUpdateStudentNameEvent()
+        eventPoller.poll(Tournament, UpdateStudentNameEvent)
 
         then: 'fails because invariant about same info for creator and participant, if the creator, breaks'
         def error = thrown(SimulatorException)
         error.errorMessage == SimulatorErrorMessage.INVARIANT_BREAK
         and: 'process update name event using tournament version that has the creator and the participant'
-        tournamentEventHandling.handleUpdateStudentNameEvent();
+        eventPoller.poll(Tournament, UpdateStudentNameEvent);
         and: 'the name is updated in course execution'
         def courseExecutionDtoResult = courseExecutionFunctionalities.getCourseExecutionByAggregateId(courseExecutionDto.getAggregateId())
         courseExecutionDtoResult.getStudents().find{it.aggregateId == userCreatorDto.aggregateId}.name == UPDATED_NAME
@@ -282,7 +284,7 @@ class TournamentFunctionalityCausalTest extends QuizzesSpockTest {
         courseExecutionFunctionalities.updateStudentName(courseExecutionDto.getAggregateId(), userCreatorDto.getAggregateId(), updateNameDto)
 
         when: 'the event is processed'
-        tournamentEventHandling.handleUpdateStudentNameEvent()
+        eventPoller.poll(Tournament, UpdateStudentNameEvent)
 
         then: 'the name is updated in course execution'
         def courseExecutionDtoResult = courseExecutionFunctionalities.getCourseExecutionByAggregateId(courseExecutionDto.getAggregateId())
@@ -301,7 +303,7 @@ class TournamentFunctionalityCausalTest extends QuizzesSpockTest {
         given: 'anonymize creator'
         courseExecutionFunctionalities.anonymizeStudent(courseExecutionDto.aggregateId, userCreatorDto.aggregateId)
         and: 'tournament processes event to anonymize the creator'
-        tournamentEventHandling.handleAnonymizeStudentEvents()
+        eventPoller.poll(Tournament, AnonymizeStudentEvent)
 
         when: 'a student is added to a tournament'
         tournamentFunctionalities.addParticipant(tournamentDto.getAggregateId(), courseExecutionDto.getAggregateId(), userDto.getAggregateId())
@@ -334,7 +336,7 @@ class TournamentFunctionalityCausalTest extends QuizzesSpockTest {
         def error = thrown(SimulatorException)
         error.errorMessage == SimulatorErrorMessage.CANNOT_PERFORM_CAUSAL_READ_DUE_TO_EMITTED_EVENT_NOT_PROCESSED
         and: 'tournament processes event to anonymize the creator'
-        tournamentEventHandling.handleAnonymizeStudentEvents()
+        eventPoller.poll(Tournament, AnonymizeStudentEvent)
         and: 'creator is anonymized'
         def courseExecutionDtoResult = courseExecutionFunctionalities.getCourseExecutionByAggregateId(courseExecutionDto.getAggregateId())
         courseExecutionDtoResult.getStudents().find{it.aggregateId == userCreatorDto.aggregateId}.name == ANONYMOUS
@@ -352,7 +354,7 @@ class TournamentFunctionalityCausalTest extends QuizzesSpockTest {
         given: 'anonymize creator'
         courseExecutionFunctionalities.anonymizeStudent(courseExecutionDto.aggregateId, userCreatorDto.aggregateId)
         and: 'tournament processes event to anonymize the creator'
-        tournamentEventHandling.handleAnonymizeStudentEvents()
+        eventPoller.poll(Tournament, AnonymizeStudentEvent)
         and: 'the version number is decreased to simulate concurrency'
         versionService.decrementVersionNumber()
 

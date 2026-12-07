@@ -6,11 +6,16 @@ import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 import pt.ulisboa.tecnico.socialsoftware.ms.TransactionalModel;
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandGateway;
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventConsumer;
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventHandler;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.causal.unitOfWork.CausalUnitOfWork;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.causal.unitOfWork.CausalUnitOfWorkService;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.SagaUnitOfWork;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.SagaUnitOfWorkService;
+import pt.ulisboa.tecnico.socialsoftware.quizzes.events.DeleteTopicEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzes.events.UpdateTopicEvent;
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.exception.QuizzesException;
+import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.question.aggregate.Question;
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.question.aggregate.QuestionDto;
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.question.coordination.causal.*;
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.question.coordination.sagas.*;
@@ -23,6 +28,7 @@ import static pt.ulisboa.tecnico.socialsoftware.ms.TransactionalModel.TCC;
 import static pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.exception.QuizzesErrorMessage.UNDEFINED_TRANSACTIONAL_MODEL;
 
 @Service
+@EventConsumer(Question.class)
 public class QuestionFunctionalities {
     @Autowired(required = false)
     private SagaUnitOfWorkService sagaUnitOfWorkService;
@@ -198,9 +204,12 @@ public class QuestionFunctionalities {
         }
     }
 
-    public void updateTopicInQuestion(Integer questionAggregateId, Integer aggregateTopicId, String topicName,
-            Long eventVersion) {
+    @EventHandler
+    public void updateTopicInQuestion(Integer questionAggregateId, UpdateTopicEvent event) {
         String functionalityName = new Throwable().getStackTrace()[0].getMethodName();
+        Integer aggregateTopicId = event.getPublisherAggregateId();
+        String topicName = event.getTopicName();
+        Long eventVersion = event.getPublisherAggregateVersion();
         switch (workflowType) {
             case SAGAS:
                 SagaUnitOfWork sagaUnitOfWork = sagaUnitOfWorkService.createUnitOfWork(functionalityName);
@@ -221,8 +230,11 @@ public class QuestionFunctionalities {
         }
     }
 
-    public void deleteTopicInQuestion(Integer questionAggregateId, Integer aggregateTopicId, Long eventVersion) {
+    @EventHandler
+    public void deleteTopicInQuestion(Integer questionAggregateId, DeleteTopicEvent event) {
         String functionalityName = new Throwable().getStackTrace()[0].getMethodName();
+        Integer aggregateTopicId = event.getPublisherAggregateId();
+        Long eventVersion = event.getPublisherAggregateVersion();
         switch (workflowType) {
             case SAGAS:
                 SagaUnitOfWork sagaUnitOfWork = sagaUnitOfWorkService.createUnitOfWork(functionalityName);

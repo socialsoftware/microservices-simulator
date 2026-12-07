@@ -20,7 +20,9 @@ import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.topic.aggregate.T
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.tournament.aggregate.TournamentDto
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.tournament.coordination.functionalities.TournamentFunctionalities
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.tournament.coordination.sagas.AddParticipantFunctionalitySagas
-import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.tournament.notification.handling.TournamentEventHandling
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventPoller
+import pt.ulisboa.tecnico.socialsoftware.quizzes.events.UpdateStudentNameEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.tournament.aggregate.Tournament
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.tournament.service.TournamentService
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.user.aggregate.UserDto
 
@@ -47,7 +49,7 @@ class AddParticipantAndUpdateStudentNameTest extends QuizzesSpockTest {
     private EventService eventService;
 
     @Autowired
-    private TournamentEventHandling tournamentEventHandling
+    private EventPoller eventPoller
 
     @Autowired
     private LocalCommandGateway commandGateway
@@ -130,7 +132,7 @@ class AddParticipantAndUpdateStudentNameTest extends QuizzesSpockTest {
         tournamentDtoResult.getParticipants().find{it.aggregateId == userDto.aggregateId}.name == USER_NAME_2
 
         when: 'update name event is processed'
-        tournamentEventHandling.handleUpdateStudentNameEvent()
+        eventPoller.poll(Tournament, UpdateStudentNameEvent)
 
         then: 'the name is updated in course execution'
         def courseExecutionDtoResult2 = courseExecutionFunctionalities.getCourseExecutionByAggregateId(courseExecutionDto.getAggregateId())
@@ -160,7 +162,7 @@ class AddParticipantAndUpdateStudentNameTest extends QuizzesSpockTest {
         tournamentDtoResult.getParticipants().find{it.aggregateId == userDto.aggregateId}.name == USER_NAME_2
 
         when: 'update name event is processed such that the participant is updated in tournament'
-        tournamentEventHandling.handleUpdateStudentNameEvent();
+        eventPoller.poll(Tournament, UpdateStudentNameEvent);
 
         then: 'the name is updated in course execution'
         def courseExecutionDtoResult2 = courseExecutionFunctionalities.getCourseExecutionByAggregateId(courseExecutionDto.getAggregateId())
@@ -185,7 +187,7 @@ class AddParticipantAndUpdateStudentNameTest extends QuizzesSpockTest {
         error.errorMessage == SimulatorErrorMessage.INVARIANT_BREAK
 
         when: 'event is finally processed it updates the creator name'
-        tournamentEventHandling.handleUpdateStudentNameEvent()
+        eventPoller.poll(Tournament, UpdateStudentNameEvent)
         and: 'creator is added as participant because tournament has processed all events it subscribes from course execution'
         tournamentFunctionalities.addParticipant(tournamentDto.getAggregateId(), courseExecutionDto.getAggregateId(), userCreatorDto.getAggregateId())
         then: 'the name is updated in course execution'
@@ -211,7 +213,7 @@ class AddParticipantAndUpdateStudentNameTest extends QuizzesSpockTest {
         courseExecutionDtoResult.getStudents().find{it.aggregateId == userCreatorDto.aggregateId}.name == UPDATED_NAME
 
         when: 'event is processed'
-        tournamentEventHandling.handleUpdateStudentNameEvent()
+        eventPoller.poll(Tournament, UpdateStudentNameEvent)
         then: 'it updates the creator name'
         def tournamentDtoResult = tournamentFunctionalities.findTournament(tournamentDto.getAggregateId())
         tournamentDtoResult.getCreator().getName() == UPDATED_NAME
@@ -233,7 +235,7 @@ class AddParticipantAndUpdateStudentNameTest extends QuizzesSpockTest {
         courseExecutionFunctionalities.updateStudentName(courseExecutionDto.getAggregateId(), userCreatorDto.getAggregateId(), updateNameDto)
 
         when: 'when event is processed it updates the creator name'
-        tournamentEventHandling.handleUpdateStudentNameEvent()
+        eventPoller.poll(Tournament, UpdateStudentNameEvent)
 
         then: 'the name is update and the creator is a participant'
         def courseExecutionDtoResult = courseExecutionFunctionalities.getCourseExecutionByAggregateId(courseExecutionDto.getAggregateId())
@@ -256,7 +258,7 @@ class AddParticipantAndUpdateStudentNameTest extends QuizzesSpockTest {
         addParticipantFunctionality.executeUntilStep("getUserStep", unitOfWork2)
 
         when: 'the event is processed'
-        tournamentEventHandling.handleUpdateStudentNameEvent()
+        eventPoller.poll(Tournament, UpdateStudentNameEvent)
         then: 'the name is updated in course execution'
         def courseExecutionDtoResult = courseExecutionFunctionalities.getCourseExecutionByAggregateId(courseExecutionDto.getAggregateId())
         courseExecutionDtoResult.getStudents().find{it.aggregateId == userCreatorDto.aggregateId}.name == UPDATED_NAME
@@ -282,7 +284,7 @@ class AddParticipantAndUpdateStudentNameTest extends QuizzesSpockTest {
         courseExecutionFunctionalities.updateStudentName(courseExecutionDto.getAggregateId(), userCreatorDto.getAggregateId(), updateNameDto)
 
         when: 'event is processed'
-        tournamentEventHandling.handleUpdateStudentNameEvent() 
+        eventPoller.poll(Tournament, UpdateStudentNameEvent) 
         then: 'the name is updated in course execution'
         def courseExecutionDtoResult1 = courseExecutionFunctionalities.getCourseExecutionByAggregateId(courseExecutionDto.getAggregateId())
         courseExecutionDtoResult1.getStudents().find{it.aggregateId == userCreatorDto.aggregateId}.name == UPDATED_NAME
@@ -326,7 +328,7 @@ class AddParticipantAndUpdateStudentNameTest extends QuizzesSpockTest {
         tournamentDtoResult1.getParticipants().find{it.aggregateId == userCreatorDto.aggregateId}.name == USER_NAME_1
 
         when: 'event is processed'
-        tournamentEventHandling.handleUpdateStudentNameEvent()
+        eventPoller.poll(Tournament, UpdateStudentNameEvent)
         then: 'the names are updated for both, as creator and as participant'
         def tournamentDtoResult2 = tournamentFunctionalities.findTournament(tournamentDto.getAggregateId())
         tournamentDtoResult2.creator.name == UPDATED_NAME

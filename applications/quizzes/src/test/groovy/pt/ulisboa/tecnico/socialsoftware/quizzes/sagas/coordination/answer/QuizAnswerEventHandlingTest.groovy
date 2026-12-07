@@ -4,15 +4,17 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest
 import org.springframework.boot.test.context.TestConfiguration
 import pt.ulisboa.tecnico.socialsoftware.ms.aggregate.Aggregate
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventPoller
 import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventRepository
 import pt.ulisboa.tecnico.socialsoftware.ms.utils.DateHandler
 import pt.ulisboa.tecnico.socialsoftware.quizzes.BeanConfigurationSagas
 import pt.ulisboa.tecnico.socialsoftware.quizzes.QuizzesSpockTest
+import pt.ulisboa.tecnico.socialsoftware.quizzes.events.AnonymizeStudentEvent
 import pt.ulisboa.tecnico.socialsoftware.quizzes.events.DeleteCourseExecutionEvent
 import pt.ulisboa.tecnico.socialsoftware.quizzes.events.InvalidateQuizEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.answer.aggregate.QuizAnswer
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.answer.aggregate.QuizAnswerRepository
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.answer.coordination.functionalities.QuizAnswerFunctionalities
-import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.answer.notification.handling.QuizAnswerEventHandling
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.execution.aggregate.CourseExecutionDto
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.execution.coordination.functionalities.ExecutionFunctionalities
 import pt.ulisboa.tecnico.socialsoftware.quizzes.microservices.question.aggregate.QuestionDto
@@ -31,7 +33,7 @@ class QuizAnswerEventHandlingTest extends QuizzesSpockTest {
     @Autowired
     private QuizAnswerFunctionalities quizAnswerFunctionalities
     @Autowired
-    private QuizAnswerEventHandling quizAnswerEventHandling
+    private EventPoller eventPoller
     @Autowired
     private QuizAnswerRepository quizAnswerRepository
     @Autowired
@@ -66,7 +68,7 @@ class QuizAnswerEventHandlingTest extends QuizzesSpockTest {
     def "AnonymizeStudentEvent updates the student name in the quiz answer"() {
         when:
         courseExecutionFunctionalities.anonymizeStudent(courseExecutionDto.getAggregateId(), userDto.getAggregateId())
-        quizAnswerEventHandling.handleAnonymizeStudentEvents()
+        eventPoller.poll(QuizAnswer, AnonymizeStudentEvent)
 
         then:
         quizAnswerRepository.findLatestQuizAnswer().get().getStudent().getName() == ANONYMOUS
@@ -81,7 +83,7 @@ class QuizAnswerEventHandlingTest extends QuizzesSpockTest {
         eventRepository.save(event)
 
         when:
-        quizAnswerEventHandling.handleInvalidateQuizEvents()
+        eventPoller.poll(QuizAnswer, InvalidateQuizEvent)
 
         then:
         quizAnswerRepository.findLatestQuizAnswer().get().getState() == Aggregate.AggregateState.DELETED
@@ -96,7 +98,7 @@ class QuizAnswerEventHandlingTest extends QuizzesSpockTest {
         eventRepository.save(event)
 
         when:
-        quizAnswerEventHandling.handleDeleteCourseExecutionEvents()
+        eventPoller.poll(QuizAnswer, DeleteCourseExecutionEvent)
 
         then:
         quizAnswerRepository.findLatestQuizAnswer().get().getState() == Aggregate.AggregateState.DELETED
