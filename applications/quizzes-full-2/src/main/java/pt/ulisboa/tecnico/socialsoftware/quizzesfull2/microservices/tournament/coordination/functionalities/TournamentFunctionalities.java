@@ -3,10 +3,22 @@ package pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.tournament.
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandGateway;
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventConsumer;
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventHandler;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.aggregate.GenericSagaState;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.aggregate.SagaAggregate;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.SagaUnitOfWork;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.SagaUnitOfWorkService;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.AnonymizeStudentEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.DeleteCourseExecutionEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.DeleteTopicEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.DeleteUserEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.DisenrollStudentFromCourseExecutionEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.InvalidateQuizEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.QuizAnswerQuestionAnswerEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.UpdateStudentNameEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.UpdateTopicEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.tournament.aggregate.Tournament;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.tournament.aggregate.TournamentDto;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.tournament.coordination.sagas.AddParticipantFunctionalitySagas;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.tournament.coordination.sagas.CancelTournamentFunctionalitySagas;
@@ -23,6 +35,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 @Service
+@EventConsumer(Tournament.class)
 public class TournamentFunctionalities {
     @Autowired
     private SagaUnitOfWorkService unitOfWorkService;
@@ -107,8 +120,11 @@ public class TournamentFunctionalities {
         saga.executeWorkflow(unitOfWork);
     }
 
-    public void setUserNameByEvent(Integer tournamentAggregateId, Integer userAggregateId, String userName,
-                                   Long userVersion) {
+    @EventHandler
+    public void setUserNameByEvent(Integer tournamentAggregateId, UpdateStudentNameEvent event) {
+        Integer userAggregateId = event.getStudentAggregateId();
+        String userName = event.getUpdatedName();
+        Long userVersion = event.getPublisherAggregateVersion();
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("setUserNameByEvent");
         if (isInSaga(tournamentAggregateId, unitOfWork)) {
             return;
@@ -118,8 +134,12 @@ public class TournamentFunctionalities {
         unitOfWorkService.commit(unitOfWork);
     }
 
-    public void anonymizeUserByEvent(Integer tournamentAggregateId, Integer userAggregateId, String userName,
-                                     String userUsername, Long userVersion) {
+    @EventHandler
+    public void anonymizeUserByEvent(Integer tournamentAggregateId, AnonymizeStudentEvent event) {
+        Integer userAggregateId = event.getStudentAggregateId();
+        String userName = event.getName();
+        String userUsername = event.getUsername();
+        Long userVersion = event.getPublisherAggregateVersion();
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("anonymizeUserByEvent");
         if (isInSaga(tournamentAggregateId, unitOfWork)) {
             return;
@@ -129,7 +149,9 @@ public class TournamentFunctionalities {
         unitOfWorkService.commit(unitOfWork);
     }
 
-    public void removeForDeletedUserByEvent(Integer tournamentAggregateId, Integer userAggregateId) {
+    @EventHandler
+    public void removeForDeletedUserByEvent(Integer tournamentAggregateId, DeleteUserEvent event) {
+        Integer userAggregateId = event.getUserAggregateId();
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("removeForDeletedUserByEvent");
         if (isInSaga(tournamentAggregateId, unitOfWork)) {
             return;
@@ -138,8 +160,11 @@ public class TournamentFunctionalities {
         unitOfWorkService.commit(unitOfWork);
     }
 
-    public void setTopicNameByEvent(Integer tournamentAggregateId, Integer topicAggregateId, String topicName,
-                                    Long topicVersion) {
+    @EventHandler
+    public void setTopicNameByEvent(Integer tournamentAggregateId, UpdateTopicEvent event) {
+        Integer topicAggregateId = event.getTopicAggregateId();
+        String topicName = event.getTopicName();
+        Long topicVersion = event.getPublisherAggregateVersion();
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("setTopicNameByEvent");
         if (isInSaga(tournamentAggregateId, unitOfWork)) {
             return;
@@ -149,7 +174,9 @@ public class TournamentFunctionalities {
         unitOfWorkService.commit(unitOfWork);
     }
 
-    public void removeDeletedTopicByEvent(Integer tournamentAggregateId, Integer topicAggregateId) {
+    @EventHandler
+    public void removeDeletedTopicByEvent(Integer tournamentAggregateId, DeleteTopicEvent event) {
+        Integer topicAggregateId = event.getTopicAggregateId();
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("removeDeletedTopicByEvent");
         if (isInSaga(tournamentAggregateId, unitOfWork)) {
             return;
@@ -158,7 +185,9 @@ public class TournamentFunctionalities {
         unitOfWorkService.commit(unitOfWork);
     }
 
-    public void removeForDeletedExecutionByEvent(Integer tournamentAggregateId, Integer executionAggregateId) {
+    @EventHandler
+    public void removeForDeletedExecutionByEvent(Integer tournamentAggregateId, DeleteCourseExecutionEvent event) {
+        Integer executionAggregateId = event.getExecutionAggregateId();
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("removeForDeletedExecutionByEvent");
         if (isInSaga(tournamentAggregateId, unitOfWork)) {
             return;
@@ -167,8 +196,11 @@ public class TournamentFunctionalities {
         unitOfWorkService.commit(unitOfWork);
     }
 
+    @EventHandler
     public void removeDisenrolledParticipantByEvent(Integer tournamentAggregateId,
-                                                    Integer executionAggregateId, Integer userAggregateId) {
+                                                    DisenrollStudentFromCourseExecutionEvent event) {
+        Integer executionAggregateId = event.getExecutionAggregateId();
+        Integer userAggregateId = event.getStudentAggregateId();
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("removeDisenrolledParticipantByEvent");
         if (isInSaga(tournamentAggregateId, unitOfWork)) {
             return;
@@ -178,7 +210,9 @@ public class TournamentFunctionalities {
         unitOfWorkService.commit(unitOfWork);
     }
 
-    public void removeForInvalidatedQuizByEvent(Integer tournamentAggregateId, Integer quizAggregateId) {
+    @EventHandler
+    public void removeForInvalidatedQuizByEvent(Integer tournamentAggregateId, InvalidateQuizEvent event) {
+        Integer quizAggregateId = event.getQuizAggregateId();
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("removeForInvalidatedQuizByEvent");
         if (isInSaga(tournamentAggregateId, unitOfWork)) {
             return;
@@ -189,10 +223,14 @@ public class TournamentFunctionalities {
 
     // No saga guard: the participant's answer statistics are the one cached group no saga step of this
     // aggregate writes, so there is no in-flight value for the event to overwrite.
-    public void recordQuestionAnswerByEvent(Integer tournamentAggregateId, Integer quizAggregateId,
-                                            Integer studentAggregateId, Integer quizAnswerAggregateId,
-                                            Boolean correct, LocalDateTime answerTime,
-                                            Long quizAnswerVersion) {
+    @EventHandler
+    public void recordQuestionAnswerByEvent(Integer tournamentAggregateId, QuizAnswerQuestionAnswerEvent event) {
+        Integer quizAggregateId = event.getQuizAggregateId();
+        Integer studentAggregateId = event.getStudentAggregateId();
+        Integer quizAnswerAggregateId = event.getQuizAnswerAggregateId();
+        Boolean correct = event.getCorrect();
+        LocalDateTime answerTime = event.getAnswerTime();
+        Long quizAnswerVersion = event.getPublisherAggregateVersion();
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("recordQuestionAnswerByEvent");
         tournamentService.recordQuestionAnswer(tournamentAggregateId, quizAggregateId, studentAggregateId,
                 quizAnswerAggregateId, correct, answerTime, quizAnswerVersion, unitOfWork);

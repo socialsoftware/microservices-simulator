@@ -6,15 +6,24 @@ import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Import
 import org.springframework.transaction.annotation.Transactional
 import pt.ulisboa.tecnico.socialsoftware.ms.exception.SimulatorException
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventPoller
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.BeanConfigurationSagas
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.QuizzesFull2SpockTest
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.ServiceMapping
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.quizanswer.GetQuizAnswerByIdCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.AnonymizeStudentEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.DeleteCourseExecutionEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.DeleteQuestionEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.DeleteUserEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.DisenrollStudentFromCourseExecutionEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.InvalidateQuizEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.UpdateQuestionEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.UpdateStudentNameEvent
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.domain.QuizzesFull2DomainConstants
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.quiz.aggregate.Quiz
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.quizanswer.aggregate.QuestionAnswerDto
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.quizanswer.aggregate.QuizAnswer
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.quizanswer.aggregate.sagas.SagaQuizAnswer
-import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.quizanswer.notification.handling.QuizAnswerEventHandling
-import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.quiz.notification.handling.QuizEventHandling
 
 @DataJpaTest
 @Transactional
@@ -32,10 +41,7 @@ class QuizAnswerInterInvariantTest extends QuizzesFull2SpockTest {
     public static final String OTHER_EXECUTION_ACRONYM = "SE-02"
 
     @Autowired
-    QuizAnswerEventHandling quizAnswerEventHandling
-
-    @Autowired
-    QuizEventHandling quizEventHandling
+    EventPoller eventPoller
 
     Integer courseAggregateId
     Integer executionAggregateId
@@ -65,7 +71,7 @@ class QuizAnswerInterInvariantTest extends QuizzesFull2SpockTest {
         userFunctionalities.updateUserName(userAggregateId, UPDATED_USER_NAME)
 
         and: 'the quiz answer polls for the event'
-        quizAnswerEventHandling.handleUpdateStudentNameEvents()
+        eventPoller.poll(QuizAnswer, UpdateStudentNameEvent)
 
         then: 'the cached student carries the payload and advances past the published version'
         def quizAnswer = quizAnswerOf(quizAnswerAggregateId)
@@ -84,7 +90,7 @@ class QuizAnswerInterInvariantTest extends QuizzesFull2SpockTest {
         userFunctionalities.updateUserName(otherUserAggregateId, UPDATED_USER_NAME)
 
         and: 'the quiz answer polls for the event'
-        quizAnswerEventHandling.handleUpdateStudentNameEvents()
+        eventPoller.poll(QuizAnswer, UpdateStudentNameEvent)
 
         then: 'the cached student snapshot is untouched'
         def quizAnswer = quizAnswerOf(quizAnswerAggregateId)
@@ -102,7 +108,7 @@ class QuizAnswerInterInvariantTest extends QuizzesFull2SpockTest {
         userFunctionalities.anonymizeUser(userAggregateId)
 
         and: 'the quiz answer polls for the event'
-        quizAnswerEventHandling.handleAnonymizeStudentEvents()
+        eventPoller.poll(QuizAnswer, AnonymizeStudentEvent)
 
         then: 'the cached student name is anonymized and the version advances'
         def quizAnswer = quizAnswerOf(quizAnswerAggregateId)
@@ -121,7 +127,7 @@ class QuizAnswerInterInvariantTest extends QuizzesFull2SpockTest {
         userFunctionalities.anonymizeUser(otherUserAggregateId)
 
         and: 'the quiz answer polls for the event'
-        quizAnswerEventHandling.handleAnonymizeStudentEvents()
+        eventPoller.poll(QuizAnswer, AnonymizeStudentEvent)
 
         then: 'the cached student snapshot is untouched'
         def quizAnswer = quizAnswerOf(quizAnswerAggregateId)
@@ -136,7 +142,7 @@ class QuizAnswerInterInvariantTest extends QuizzesFull2SpockTest {
         userFunctionalities.deleteUser(userAggregateId)
 
         and: 'the quiz answer polls for the event'
-        quizAnswerEventHandling.handleDeleteUserEvents()
+        eventPoller.poll(QuizAnswer, DeleteUserEvent)
 
         and: 'attempt to load the now-removed quiz answer'
         loadForCheck(quizAnswerAggregateId, SagaQuizAnswer)
@@ -155,7 +161,7 @@ class QuizAnswerInterInvariantTest extends QuizzesFull2SpockTest {
         userFunctionalities.deleteUser(otherUserAggregateId)
 
         and: 'the quiz answer polls for the event'
-        quizAnswerEventHandling.handleDeleteUserEvents()
+        eventPoller.poll(QuizAnswer, DeleteUserEvent)
 
         then: 'the quiz answer survives with its cached student snapshot intact'
         def quizAnswer = quizAnswerOf(quizAnswerAggregateId)
@@ -174,7 +180,7 @@ class QuizAnswerInterInvariantTest extends QuizzesFull2SpockTest {
                 UPDATED_QUESTION_CONTENT, [])
 
         and: 'the quiz answer polls for the event'
-        quizAnswerEventHandling.handleUpdateQuestionEvents()
+        eventPoller.poll(QuizAnswer, UpdateQuestionEvent)
 
         then: 'the cached question version advances past the published version'
         def questionAnswer = questionAnswerOf(quizAnswerAggregateId, questionAggregateId)
@@ -194,7 +200,7 @@ class QuizAnswerInterInvariantTest extends QuizzesFull2SpockTest {
                 UPDATED_QUESTION_CONTENT, [])
 
         and: 'the quiz answer polls for the event'
-        quizAnswerEventHandling.handleUpdateQuestionEvents()
+        eventPoller.poll(QuizAnswer, UpdateQuestionEvent)
 
         then: 'the cached question snapshot is untouched'
         questionAnswerOf(quizAnswerAggregateId, questionAggregateId).questionVersion == versionBefore
@@ -207,7 +213,7 @@ class QuizAnswerInterInvariantTest extends QuizzesFull2SpockTest {
         executionFunctionalities.deleteExecution(executionAggregateId)
 
         and: 'the quiz answer polls for the event'
-        quizAnswerEventHandling.handleDeleteCourseExecutionEvents()
+        eventPoller.poll(QuizAnswer, DeleteCourseExecutionEvent)
 
         and: 'attempt to load the now-removed quiz answer'
         loadForCheck(quizAnswerAggregateId, SagaQuizAnswer)
@@ -226,7 +232,7 @@ class QuizAnswerInterInvariantTest extends QuizzesFull2SpockTest {
         executionFunctionalities.deleteExecution(otherExecutionAggregateId)
 
         and: 'the quiz answer polls for the event'
-        quizAnswerEventHandling.handleDeleteCourseExecutionEvents()
+        eventPoller.poll(QuizAnswer, DeleteCourseExecutionEvent)
 
         then: 'the quiz answer survives with its cached execution snapshot intact'
         def quizAnswer = quizAnswerOf(quizAnswerAggregateId)
@@ -241,7 +247,7 @@ class QuizAnswerInterInvariantTest extends QuizzesFull2SpockTest {
         executionFunctionalities.disenrollStudent(executionAggregateId, userAggregateId)
 
         and: 'the quiz answer polls for the event'
-        quizAnswerEventHandling.handleDisenrollStudentFromCourseExecutionEvents()
+        eventPoller.poll(QuizAnswer, DisenrollStudentFromCourseExecutionEvent)
 
         and: 'attempt to load the now-removed quiz answer'
         loadForCheck(quizAnswerAggregateId, SagaQuizAnswer)
@@ -262,7 +268,7 @@ class QuizAnswerInterInvariantTest extends QuizzesFull2SpockTest {
         executionFunctionalities.disenrollStudent(executionAggregateId, otherUserAggregateId)
 
         and: 'the quiz answer polls for the event'
-        quizAnswerEventHandling.handleDisenrollStudentFromCourseExecutionEvents()
+        eventPoller.poll(QuizAnswer, DisenrollStudentFromCourseExecutionEvent)
 
         then: 'the quiz answer survives with its cached snapshots intact'
         def quizAnswer = quizAnswerOf(quizAnswerAggregateId)
@@ -275,10 +281,10 @@ class QuizAnswerInterInvariantTest extends QuizzesFull2SpockTest {
         // deleted downstream, so its answer sessions cannot survive it.
         when: 'a question of the quiz is deleted and the quiz invalidates itself'
         questionFunctionalities.deleteQuestion(questionAggregateId)
-        quizEventHandling.handleDeleteQuestionEvents()
+        eventPoller.poll(Quiz, DeleteQuestionEvent)
 
         and: 'the quiz answer polls for the event'
-        quizAnswerEventHandling.handleInvalidateQuizEvents()
+        eventPoller.poll(QuizAnswer, InvalidateQuizEvent)
 
         and: 'attempt to load the now-removed quiz answer'
         loadForCheck(quizAnswerAggregateId, SagaQuizAnswer)
@@ -298,10 +304,10 @@ class QuizAnswerInterInvariantTest extends QuizzesFull2SpockTest {
 
         when: 'the other quiz invalidates itself'
         questionFunctionalities.deleteQuestion(otherQuestionAggregateId)
-        quizEventHandling.handleDeleteQuestionEvents()
+        eventPoller.poll(Quiz, DeleteQuestionEvent)
 
         and: 'the quiz answer polls for the event'
-        quizAnswerEventHandling.handleInvalidateQuizEvents()
+        eventPoller.poll(QuizAnswer, InvalidateQuizEvent)
 
         then: 'the quiz answer survives with its cached quiz snapshot intact'
         def quizAnswer = quizAnswerOf(quizAnswerAggregateId)
@@ -315,11 +321,11 @@ class QuizAnswerInterInvariantTest extends QuizzesFull2SpockTest {
         // the backlog never converges.
         given:
         userFunctionalities.updateUserName(userAggregateId, UPDATED_USER_NAME)
-        quizAnswerEventHandling.handleUpdateStudentNameEvents()
+        eventPoller.poll(QuizAnswer, UpdateStudentNameEvent)
         def versionAfterFirstPoll = quizAnswerOf(quizAnswerAggregateId).version
 
         when: 'the quiz answer polls a second time'
-        quizAnswerEventHandling.handleUpdateStudentNameEvents()
+        eventPoller.poll(QuizAnswer, UpdateStudentNameEvent)
 
         then: 'the second poll writes nothing and the cached student still carries the payload'
         quizAnswerOf(quizAnswerAggregateId).version == versionAfterFirstPoll
@@ -334,7 +340,7 @@ class QuizAnswerInterInvariantTest extends QuizzesFull2SpockTest {
         userFunctionalities.updateUserName(userAggregateId, UPDATED_USER_NAME)
 
         and: 'the quiz answer drains both pending events in one poll'
-        quizAnswerEventHandling.handleUpdateStudentNameEvents()
+        eventPoller.poll(QuizAnswer, UpdateStudentNameEvent)
 
         then: 'the newest rename survives the older event that trails it'
         quizAnswerOf(quizAnswerAggregateId).userName == UPDATED_USER_NAME

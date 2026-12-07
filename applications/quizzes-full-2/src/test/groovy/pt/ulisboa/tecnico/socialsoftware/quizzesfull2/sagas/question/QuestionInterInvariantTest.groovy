@@ -10,7 +10,10 @@ import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.QuizzesFull2SpockTest
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.ServiceMapping
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.question.GetQuestionByIdCommand
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.question.aggregate.QuestionTopicDto
-import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.question.notification.handling.QuestionEventHandling
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventPoller
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.DeleteTopicEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.UpdateTopicEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.question.aggregate.Question
 
 @DataJpaTest
 @Transactional
@@ -23,7 +26,7 @@ class QuestionInterInvariantTest extends QuizzesFull2SpockTest {
     public static final String STALE_TOPIC_NAME = "Sorting (draft)"
 
     @Autowired
-    QuestionEventHandling questionEventHandling
+    EventPoller eventPoller
 
     def "question updates the cached topic name on UpdateTopicEvent"() {
         // Spec: plan.md §5 Question — subscribed UpdateTopicEvent; grouping §2 Question/Topic row
@@ -39,7 +42,7 @@ class QuestionInterInvariantTest extends QuizzesFull2SpockTest {
         topicFunctionalities.updateTopic(topicAggregateId, UPDATED_TOPIC_NAME)
 
         and: 'the question polls for the event'
-        questionEventHandling.handleUpdateTopicEvents()
+        eventPoller.poll(Question, UpdateTopicEvent)
 
         then: 'the cached topic carries the payload and advances past the published version'
         def topic = topicOf(questionAggregateId, topicAggregateId)
@@ -62,7 +65,7 @@ class QuestionInterInvariantTest extends QuizzesFull2SpockTest {
         topicFunctionalities.updateTopic(unrelatedTopicAggregateId, UPDATED_TOPIC_NAME)
 
         and: 'the question polls for the event'
-        questionEventHandling.handleUpdateTopicEvents()
+        eventPoller.poll(Question, UpdateTopicEvent)
 
         then: 'the cached topic snapshot is untouched'
         def topic = topicOf(questionAggregateId, topicAggregateId)
@@ -83,7 +86,7 @@ class QuestionInterInvariantTest extends QuizzesFull2SpockTest {
         topicFunctionalities.deleteTopic(topicAggregateId)
 
         and: 'the question polls for the event'
-        questionEventHandling.handleDeleteTopicEvents()
+        eventPoller.poll(Question, DeleteTopicEvent)
 
         then: 'the topic is gone from the question while the question itself survives'
         topicOf(questionAggregateId, topicAggregateId) == null
@@ -105,7 +108,7 @@ class QuestionInterInvariantTest extends QuizzesFull2SpockTest {
         topicFunctionalities.deleteTopic(otherTopicAggregateId)
 
         and: 'the question polls for the event'
-        questionEventHandling.handleDeleteTopicEvents()
+        eventPoller.poll(Question, DeleteTopicEvent)
 
         then: 'the surviving topic keeps its cached snapshot'
         def topic = topicOf(questionAggregateId, topicAggregateId)
@@ -126,11 +129,11 @@ class QuestionInterInvariantTest extends QuizzesFull2SpockTest {
         def questionAggregateId = createQuestion(courseAggregateId, QUESTION_TITLE, QUESTION_CONTENT,
                 [topicAggregateId])
         topicFunctionalities.updateTopic(topicAggregateId, UPDATED_TOPIC_NAME)
-        questionEventHandling.handleUpdateTopicEvents()
+        eventPoller.poll(Question, UpdateTopicEvent)
         def versionAfterFirstPoll = questionOf(questionAggregateId).version
 
         when: 'the question polls a second time'
-        questionEventHandling.handleUpdateTopicEvents()
+        eventPoller.poll(Question, UpdateTopicEvent)
 
         then: 'the second poll writes nothing and the cached topic still carries the payload'
         questionOf(questionAggregateId).version == versionAfterFirstPoll
@@ -151,7 +154,7 @@ class QuestionInterInvariantTest extends QuizzesFull2SpockTest {
         topicFunctionalities.updateTopic(topicAggregateId, UPDATED_TOPIC_NAME)
 
         and: 'the question drains both pending events in one poll'
-        questionEventHandling.handleUpdateTopicEvents()
+        eventPoller.poll(Question, UpdateTopicEvent)
 
         then: 'the newest rename survives the older event that trails it'
         topicOf(questionAggregateId, topicAggregateId).topicName == UPDATED_TOPIC_NAME

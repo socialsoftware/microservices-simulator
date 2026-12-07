@@ -3,10 +3,15 @@ package pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.question.co
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandGateway;
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventConsumer;
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventHandler;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.aggregate.GenericSagaState;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.aggregate.SagaAggregate;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.SagaUnitOfWork;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.SagaUnitOfWorkService;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.DeleteTopicEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.UpdateTopicEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.question.aggregate.Question;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.question.aggregate.QuestionDto;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.question.coordination.sagas.CreateQuestionFunctionalitySagas;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.question.coordination.sagas.DeleteQuestionFunctionalitySagas;
@@ -18,6 +23,7 @@ import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.question.ser
 import java.util.List;
 
 @Service
+@EventConsumer(Question.class)
 public class QuestionFunctionalities {
     @Autowired
     private SagaUnitOfWorkService unitOfWorkService;
@@ -66,8 +72,11 @@ public class QuestionFunctionalities {
         saga.executeWorkflow(unitOfWork);
     }
 
-    public void setTopicNameByEvent(Integer questionAggregateId, Integer topicAggregateId, String topicName,
-                                    Long topicVersion) {
+    @EventHandler
+    public void setTopicNameByEvent(Integer questionAggregateId, UpdateTopicEvent event) {
+        Integer topicAggregateId = event.getTopicAggregateId();
+        String topicName = event.getTopicName();
+        Long topicVersion = event.getPublisherAggregateVersion();
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("setTopicNameByEvent");
         if (isInSaga(questionAggregateId, unitOfWork)) {
             return;
@@ -76,7 +85,9 @@ public class QuestionFunctionalities {
         unitOfWorkService.commit(unitOfWork);
     }
 
-    public void removeDeletedTopicByEvent(Integer questionAggregateId, Integer topicAggregateId) {
+    @EventHandler
+    public void removeDeletedTopicByEvent(Integer questionAggregateId, DeleteTopicEvent event) {
+        Integer topicAggregateId = event.getTopicAggregateId();
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("removeDeletedTopicByEvent");
         if (isInSaga(questionAggregateId, unitOfWork)) {
             return;

@@ -9,9 +9,14 @@ import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.BeanConfigurationSagas
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.QuizzesFull2SpockTest
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.ServiceMapping
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.execution.GetExecutionByIdCommand
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventPoller
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.ActivateUserEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.AnonymizeStudentEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.DeleteUserEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.UpdateStudentNameEvent
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.domain.QuizzesFull2DomainConstants
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.execution.aggregate.Execution
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.execution.aggregate.ExecutionStudentDto
-import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.execution.notification.handling.ExecutionEventHandling
 
 @DataJpaTest
 @Transactional
@@ -26,7 +31,7 @@ class ExecutionInterInvariantTest extends QuizzesFull2SpockTest {
     public static final String STALE_STUDENT_NAME = "Bob Jonas"
 
     @Autowired
-    ExecutionEventHandling executionEventHandling
+    EventPoller eventPoller
 
     def "execution refreshes the cached student snapshot on ActivateUserEvent"() {
         // Spec: plan.md §4 Execution — subscribed ActivateUserEvent; grouping §2 Execution/User row
@@ -43,7 +48,7 @@ class ExecutionInterInvariantTest extends QuizzesFull2SpockTest {
         userFunctionalities.activateUser(studentAggregateId)
 
         and: 'the execution polls for the event'
-        executionEventHandling.handleActivateUserEvents()
+        eventPoller.poll(Execution, ActivateUserEvent)
 
         then: 'the cached student snapshot carries the payload and advances past the published version'
         def student = studentOf(executionAggregateId, studentAggregateId)
@@ -65,7 +70,7 @@ class ExecutionInterInvariantTest extends QuizzesFull2SpockTest {
         userFunctionalities.activateUser(unrelatedUserAggregateId)
 
         and: 'the execution polls for the event'
-        executionEventHandling.handleActivateUserEvents()
+        eventPoller.poll(Execution, ActivateUserEvent)
 
         then: 'the enrolled student snapshot is untouched'
         studentOf(executionAggregateId, studentAggregateId).userVersion == versionBefore
@@ -82,7 +87,7 @@ class ExecutionInterInvariantTest extends QuizzesFull2SpockTest {
         userFunctionalities.updateUserName(studentAggregateId, UPDATED_STUDENT_NAME)
 
         and: 'the execution polls for the event'
-        executionEventHandling.handleUpdateStudentNameEvents()
+        eventPoller.poll(Execution, UpdateStudentNameEvent)
 
         then: 'the cached student name is the updated one'
         def student = studentOf(executionAggregateId, studentAggregateId)
@@ -104,7 +109,7 @@ class ExecutionInterInvariantTest extends QuizzesFull2SpockTest {
         userFunctionalities.updateUserName(otherStudentAggregateId, UPDATED_STUDENT_NAME)
 
         and: 'the execution polls for the event'
-        executionEventHandling.handleUpdateStudentNameEvents()
+        eventPoller.poll(Execution, UpdateStudentNameEvent)
 
         then: 'only the renamed student is affected'
         studentOf(executionAggregateId, studentAggregateId).userName == nameBefore
@@ -122,7 +127,7 @@ class ExecutionInterInvariantTest extends QuizzesFull2SpockTest {
         userFunctionalities.anonymizeUser(studentAggregateId)
 
         and: 'the execution polls for the event'
-        executionEventHandling.handleAnonymizeStudentEvents()
+        eventPoller.poll(Execution, AnonymizeStudentEvent)
 
         then: 'both cached identity fields are anonymized'
         def student = studentOf(executionAggregateId, studentAggregateId)
@@ -145,7 +150,7 @@ class ExecutionInterInvariantTest extends QuizzesFull2SpockTest {
         userFunctionalities.anonymizeUser(otherStudentAggregateId)
 
         and: 'the execution polls for the event'
-        executionEventHandling.handleAnonymizeStudentEvents()
+        eventPoller.poll(Execution, AnonymizeStudentEvent)
 
         then: 'only the anonymized student is affected'
         def student = studentOf(executionAggregateId, studentAggregateId)
@@ -166,7 +171,7 @@ class ExecutionInterInvariantTest extends QuizzesFull2SpockTest {
         userFunctionalities.deleteUser(studentAggregateId)
 
         and: 'the execution polls for the event'
-        executionEventHandling.handleDeleteUserEvents()
+        eventPoller.poll(Execution, DeleteUserEvent)
 
         then: 'the student is gone from the roster while the execution itself survives'
         studentOf(executionAggregateId, studentAggregateId) == null
@@ -188,7 +193,7 @@ class ExecutionInterInvariantTest extends QuizzesFull2SpockTest {
         userFunctionalities.deleteUser(otherStudentAggregateId)
 
         and: 'the execution polls for the event'
-        executionEventHandling.handleDeleteUserEvents()
+        eventPoller.poll(Execution, DeleteUserEvent)
 
         then: 'the surviving student keeps its cached snapshot'
         def student = studentOf(executionAggregateId, studentAggregateId)
@@ -208,11 +213,11 @@ class ExecutionInterInvariantTest extends QuizzesFull2SpockTest {
         def studentAggregateId = createActiveUser(STUDENT_A_NAME, STUDENT_A_USERNAME)
         enrollStudentInExecution(executionAggregateId, studentAggregateId)
         userFunctionalities.updateUserName(studentAggregateId, UPDATED_STUDENT_NAME)
-        executionEventHandling.handleUpdateStudentNameEvents()
+        eventPoller.poll(Execution, UpdateStudentNameEvent)
         def versionAfterFirstPoll = executionOf(executionAggregateId).version
 
         when: 'the execution polls a second time'
-        executionEventHandling.handleUpdateStudentNameEvents()
+        eventPoller.poll(Execution, UpdateStudentNameEvent)
 
         then: 'the second poll writes nothing and the cached student still carries the payload'
         executionOf(executionAggregateId).version == versionAfterFirstPoll
@@ -232,7 +237,7 @@ class ExecutionInterInvariantTest extends QuizzesFull2SpockTest {
         userFunctionalities.updateUserName(studentAggregateId, UPDATED_STUDENT_NAME)
 
         and: 'the execution drains both pending events in one poll'
-        executionEventHandling.handleUpdateStudentNameEvents()
+        eventPoller.poll(Execution, UpdateStudentNameEvent)
 
         then: 'the newest rename survives the older event that trails it'
         studentOf(executionAggregateId, studentAggregateId).userName == UPDATED_STUDENT_NAME
@@ -247,7 +252,7 @@ class ExecutionInterInvariantTest extends QuizzesFull2SpockTest {
     // snapshot version the later enrollment seeds - so it is still pending when the test starts. Drain
     // it first, or the assertion cannot tell the fixture's own event from the one the test fires.
     private void drainActivationBacklog() {
-        executionEventHandling.handleActivateUserEvents()
+        eventPoller.poll(Execution, ActivateUserEvent)
     }
 
     private ExecutionStudentDto studentOf(Integer executionAggregateId, Integer userAggregateId) {

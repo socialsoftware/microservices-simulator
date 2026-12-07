@@ -6,19 +6,30 @@ import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Import
 import org.springframework.transaction.annotation.Transactional
 import pt.ulisboa.tecnico.socialsoftware.ms.exception.SimulatorException
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventPoller
 import pt.ulisboa.tecnico.socialsoftware.ms.utils.DateHandler
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.BeanConfigurationSagas
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.QuizzesFull2SpockTest
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.ServiceMapping
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.commands.tournament.GetTournamentByIdCommand
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.AnonymizeStudentEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.DeleteCourseExecutionEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.DeleteQuestionEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.DeleteTopicEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.DeleteUserEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.DisenrollStudentFromCourseExecutionEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.InvalidateQuizEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.QuizAnswerQuestionAnswerEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.UpdateStudentNameEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.UpdateTopicEvent
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.domain.QuizzesFull2DomainConstants
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.exception.QuizzesFull2ErrorMessage
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.exception.QuizzesFull2Exception
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.tournament.aggregate.Tournament
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.tournament.aggregate.TournamentParticipantDto
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.tournament.aggregate.TournamentTopicDto
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.tournament.aggregate.sagas.SagaTournament
-import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.tournament.notification.handling.TournamentEventHandling
-import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.quiz.notification.handling.QuizEventHandling
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.quiz.aggregate.Quiz
 
 @DataJpaTest
 @Transactional
@@ -37,10 +48,7 @@ class TournamentInterInvariantTest extends QuizzesFull2SpockTest {
     public static final Integer SINGLE_QUESTION = 1
 
     @Autowired
-    TournamentEventHandling tournamentEventHandling
-
-    @Autowired
-    QuizEventHandling quizEventHandling
+    EventPoller eventPoller
 
     Integer courseAggregateId
     Integer executionAggregateId
@@ -72,7 +80,7 @@ class TournamentInterInvariantTest extends QuizzesFull2SpockTest {
         userFunctionalities.updateUserName(participantAggregateId, UPDATED_USER_NAME)
 
         and: 'the tournament polls for the event'
-        tournamentEventHandling.handleUpdateStudentNameEvents()
+        eventPoller.poll(Tournament, UpdateStudentNameEvent)
 
         then: 'the cached participant carries the payload and advances past the published version'
         def participant = participantOf(tournamentAggregateId, participantAggregateId)
@@ -91,7 +99,7 @@ class TournamentInterInvariantTest extends QuizzesFull2SpockTest {
         userFunctionalities.updateUserName(otherUserAggregateId, UPDATED_USER_NAME)
 
         and: 'the tournament polls for the event'
-        tournamentEventHandling.handleUpdateStudentNameEvents()
+        eventPoller.poll(Tournament, UpdateStudentNameEvent)
 
         then: 'the cached participant snapshot is untouched'
         def participant = participantOf(tournamentAggregateId, participantAggregateId)
@@ -109,7 +117,7 @@ class TournamentInterInvariantTest extends QuizzesFull2SpockTest {
         userFunctionalities.anonymizeUser(participantAggregateId)
 
         and: 'the tournament polls for the event'
-        tournamentEventHandling.handleAnonymizeStudentEvents()
+        eventPoller.poll(Tournament, AnonymizeStudentEvent)
 
         then: 'both cached name fields are anonymized and the version advances'
         def participant = participantOf(tournamentAggregateId, participantAggregateId)
@@ -129,7 +137,7 @@ class TournamentInterInvariantTest extends QuizzesFull2SpockTest {
         userFunctionalities.anonymizeUser(otherUserAggregateId)
 
         and: 'the tournament polls for the event'
-        tournamentEventHandling.handleAnonymizeStudentEvents()
+        eventPoller.poll(Tournament, AnonymizeStudentEvent)
 
         then: 'the cached participant snapshot is untouched'
         def participant = participantOf(tournamentAggregateId, participantAggregateId)
@@ -144,7 +152,7 @@ class TournamentInterInvariantTest extends QuizzesFull2SpockTest {
         userFunctionalities.anonymizeUser(creatorAggregateId)
 
         and: 'the tournament polls for the event'
-        tournamentEventHandling.handleAnonymizeStudentEvents()
+        eventPoller.poll(Tournament, AnonymizeStudentEvent)
 
         then: 'the invariant rejects the update'
         def exception = thrown(QuizzesFull2Exception)
@@ -161,7 +169,7 @@ class TournamentInterInvariantTest extends QuizzesFull2SpockTest {
         userFunctionalities.deleteUser(participantAggregateId)
 
         and: 'the tournament polls for the event'
-        tournamentEventHandling.handleDeleteUserEvents()
+        eventPoller.poll(Tournament, DeleteUserEvent)
 
         then: 'the participant is gone and the tournament survives'
         def tournament = tournamentOf(tournamentAggregateId)
@@ -176,7 +184,7 @@ class TournamentInterInvariantTest extends QuizzesFull2SpockTest {
         userFunctionalities.deleteUser(creatorAggregateId)
 
         and: 'the tournament polls for the event'
-        tournamentEventHandling.handleDeleteUserEvents()
+        eventPoller.poll(Tournament, DeleteUserEvent)
 
         and: 'attempt to load the now-removed tournament'
         loadForCheck(tournamentAggregateId, SagaTournament)
@@ -195,7 +203,7 @@ class TournamentInterInvariantTest extends QuizzesFull2SpockTest {
         userFunctionalities.deleteUser(otherUserAggregateId)
 
         and: 'the tournament polls for the event'
-        tournamentEventHandling.handleDeleteUserEvents()
+        eventPoller.poll(Tournament, DeleteUserEvent)
 
         then: 'the participant list and its cached snapshot are intact'
         def participant = participantOf(tournamentAggregateId, participantAggregateId)
@@ -213,7 +221,7 @@ class TournamentInterInvariantTest extends QuizzesFull2SpockTest {
         topicFunctionalities.updateTopic(topicAggregateId, UPDATED_TOPIC_NAME)
 
         and: 'the tournament polls for the event'
-        tournamentEventHandling.handleUpdateTopicEvents()
+        eventPoller.poll(Tournament, UpdateTopicEvent)
 
         then: 'the cached topic carries the payload and advances past the published version'
         def topic = topicOf(tournamentAggregateId, topicAggregateId)
@@ -232,7 +240,7 @@ class TournamentInterInvariantTest extends QuizzesFull2SpockTest {
         topicFunctionalities.updateTopic(otherTopicAggregateId, UPDATED_TOPIC_NAME)
 
         and: 'the tournament polls for the event'
-        tournamentEventHandling.handleUpdateTopicEvents()
+        eventPoller.poll(Tournament, UpdateTopicEvent)
 
         then: 'the cached topic snapshot is untouched'
         def topic = topicOf(tournamentAggregateId, topicAggregateId)
@@ -247,7 +255,7 @@ class TournamentInterInvariantTest extends QuizzesFull2SpockTest {
         topicFunctionalities.deleteTopic(topicAggregateId)
 
         and: 'the tournament polls for the event'
-        tournamentEventHandling.handleDeleteTopicEvents()
+        eventPoller.poll(Tournament, DeleteTopicEvent)
 
         then: 'the topic is gone and the tournament survives'
         def tournament = tournamentOf(tournamentAggregateId)
@@ -265,7 +273,7 @@ class TournamentInterInvariantTest extends QuizzesFull2SpockTest {
         topicFunctionalities.deleteTopic(otherTopicAggregateId)
 
         and: 'the tournament polls for the event'
-        tournamentEventHandling.handleDeleteTopicEvents()
+        eventPoller.poll(Tournament, DeleteTopicEvent)
 
         then: 'the cached topic is still there and untouched'
         def topic = topicOf(tournamentAggregateId, topicAggregateId)
@@ -280,7 +288,7 @@ class TournamentInterInvariantTest extends QuizzesFull2SpockTest {
         executionFunctionalities.deleteExecution(executionAggregateId)
 
         and: 'the tournament polls for the event'
-        tournamentEventHandling.handleDeleteCourseExecutionEvents()
+        eventPoller.poll(Tournament, DeleteCourseExecutionEvent)
 
         and: 'attempt to load the now-removed tournament'
         loadForCheck(tournamentAggregateId, SagaTournament)
@@ -299,7 +307,7 @@ class TournamentInterInvariantTest extends QuizzesFull2SpockTest {
         executionFunctionalities.deleteExecution(otherExecutionAggregateId)
 
         and: 'the tournament polls for the event'
-        tournamentEventHandling.handleDeleteCourseExecutionEvents()
+        eventPoller.poll(Tournament, DeleteCourseExecutionEvent)
 
         then: 'the tournament survives with its cached execution snapshot intact'
         def tournament = tournamentOf(tournamentAggregateId)
@@ -314,7 +322,7 @@ class TournamentInterInvariantTest extends QuizzesFull2SpockTest {
         executionFunctionalities.disenrollStudent(executionAggregateId, participantAggregateId)
 
         and: 'the tournament polls for the event'
-        tournamentEventHandling.handleDisenrollStudentFromCourseExecutionEvents()
+        eventPoller.poll(Tournament, DisenrollStudentFromCourseExecutionEvent)
 
         then: 'the participant is gone and the tournament survives'
         def tournament = tournamentOf(tournamentAggregateId)
@@ -334,7 +342,7 @@ class TournamentInterInvariantTest extends QuizzesFull2SpockTest {
         executionFunctionalities.disenrollStudent(executionAggregateId, otherUserAggregateId)
 
         and: 'the tournament polls for the event'
-        tournamentEventHandling.handleDisenrollStudentFromCourseExecutionEvents()
+        eventPoller.poll(Tournament, DisenrollStudentFromCourseExecutionEvent)
 
         then: 'the participant is still enrolled with its cached snapshot intact'
         def participant = participantOf(tournamentAggregateId, participantAggregateId)
@@ -352,10 +360,10 @@ class TournamentInterInvariantTest extends QuizzesFull2SpockTest {
 
         when: 'a question of the generated quiz is deleted and the quiz invalidates itself'
         questionFunctionalities.deleteQuestion(questionAggregateId)
-        quizEventHandling.handleDeleteQuestionEvents()
+        eventPoller.poll(Quiz, DeleteQuestionEvent)
 
         and: 'the tournament polls for the event'
-        tournamentEventHandling.handleInvalidateQuizEvents()
+        eventPoller.poll(Tournament, InvalidateQuizEvent)
 
         and: 'attempt to load the now-removed tournament'
         loadForCheck(tournamentAggregateId, SagaTournament)
@@ -374,10 +382,10 @@ class TournamentInterInvariantTest extends QuizzesFull2SpockTest {
 
         when: 'the other quiz invalidates itself'
         questionFunctionalities.deleteQuestion(otherQuestionAggregateId)
-        quizEventHandling.handleDeleteQuestionEvents()
+        eventPoller.poll(Quiz, DeleteQuestionEvent)
 
         and: 'the tournament polls for the event'
-        tournamentEventHandling.handleInvalidateQuizEvents()
+        eventPoller.poll(Tournament, InvalidateQuizEvent)
 
         then: 'the tournament survives with its cached quiz snapshot intact'
         def tournament = tournamentOf(tournamentAggregateId)
@@ -395,7 +403,7 @@ class TournamentInterInvariantTest extends QuizzesFull2SpockTest {
         answerCorrectly(fixture)
 
         and: 'the tournament polls for the event'
-        tournamentEventHandling.handleQuizAnswerQuestionAnswerEvents()
+        eventPoller.poll(Tournament, QuizAnswerQuestionAnswerEvent)
 
         then: 'the participant statistics reflect the answer'
         def participant = participantOf(fixture.tournamentAggregateId, participantAggregateId)
@@ -425,7 +433,7 @@ class TournamentInterInvariantTest extends QuizzesFull2SpockTest {
                 QUESTION_ANSWER_TIME_TAKEN)
 
         and: 'the tournament polls for the event'
-        tournamentEventHandling.handleQuizAnswerQuestionAnswerEvents()
+        eventPoller.poll(Tournament, QuizAnswerQuestionAnswerEvent)
 
         then: 'the participant statistics are untouched'
         def participant = participantOf(fixture.tournamentAggregateId, participantAggregateId)
@@ -445,11 +453,11 @@ class TournamentInterInvariantTest extends QuizzesFull2SpockTest {
         // the backlog never converges.
         given:
         topicFunctionalities.updateTopic(topicAggregateId, UPDATED_TOPIC_NAME)
-        tournamentEventHandling.handleUpdateTopicEvents()
+        eventPoller.poll(Tournament, UpdateTopicEvent)
         def versionAfterFirstPoll = tournamentOf(tournamentAggregateId).version
 
         when: 'the tournament polls a second time'
-        tournamentEventHandling.handleUpdateTopicEvents()
+        eventPoller.poll(Tournament, UpdateTopicEvent)
 
         then: 'the second poll writes nothing and the cached topic still carries the payload'
         tournamentOf(tournamentAggregateId).version == versionAfterFirstPoll
@@ -464,7 +472,7 @@ class TournamentInterInvariantTest extends QuizzesFull2SpockTest {
         topicFunctionalities.updateTopic(topicAggregateId, UPDATED_TOPIC_NAME)
 
         and: 'the tournament drains both pending events in one poll'
-        tournamentEventHandling.handleUpdateTopicEvents()
+        eventPoller.poll(Tournament, UpdateTopicEvent)
 
         then: 'the newest rename survives the older event that trails it'
         topicOf(tournamentAggregateId, topicAggregateId).topicName == UPDATED_TOPIC_NAME
@@ -477,11 +485,11 @@ class TournamentInterInvariantTest extends QuizzesFull2SpockTest {
         given:
         tournamentFunctionalities.addParticipant(tournamentAggregateId, creatorAggregateId)
         userFunctionalities.updateUserName(creatorAggregateId, UPDATED_CREATOR_NAME)
-        tournamentEventHandling.handleUpdateStudentNameEvents()
+        eventPoller.poll(Tournament, UpdateStudentNameEvent)
         def versionAfterFirstPoll = tournamentOf(tournamentAggregateId).version
 
         when: 'the tournament polls a second time'
-        tournamentEventHandling.handleUpdateStudentNameEvents()
+        eventPoller.poll(Tournament, UpdateStudentNameEvent)
 
         then: 'the second poll writes nothing and both cached entries still carry the payload'
         tournamentOf(tournamentAggregateId).version == versionAfterFirstPoll
@@ -500,7 +508,7 @@ class TournamentInterInvariantTest extends QuizzesFull2SpockTest {
         userFunctionalities.updateUserName(creatorAggregateId, UPDATED_CREATOR_NAME)
 
         and: 'the tournament drains both pending events in one poll'
-        tournamentEventHandling.handleUpdateStudentNameEvents()
+        eventPoller.poll(Tournament, UpdateStudentNameEvent)
 
         then: 'the newest rename survives on both cached entries'
         tournamentOf(tournamentAggregateId).creatorName == UPDATED_CREATOR_NAME

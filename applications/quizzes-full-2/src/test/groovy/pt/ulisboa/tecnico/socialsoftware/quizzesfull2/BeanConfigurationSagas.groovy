@@ -22,7 +22,10 @@ import pt.ulisboa.tecnico.socialsoftware.ms.messaging.local.LocalCommandService
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.stream.CommandResponseAggregator
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.stream.StreamCommandGateway
 import pt.ulisboa.tecnico.socialsoftware.ms.monitoring.TraceService
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventHandlerRegistry
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventPoller
 import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventService
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.SubscriberAggregateReader
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.messaging.SagaCommandHandler
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.SagaUnitOfWorkService
 import pt.ulisboa.tecnico.socialsoftware.ms.versioning.CentralizedVersionService
@@ -53,51 +56,31 @@ import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.execution.ag
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.execution.aggregate.ExecutionFactory
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.execution.aggregate.sagas.factories.SagasExecutionFactory
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.execution.aggregate.sagas.repositories.ExecutionCustomRepositorySagas
-import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.execution.aggregate.ExecutionRepository
-import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.execution.coordination.eventProcessing.ExecutionEventProcessing
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.execution.coordination.functionalities.ExecutionFunctionalities
-import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.execution.notification.handling.ExecutionEventHandling
-import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.execution.notification.handling.handlers.ExecutionEventHandler
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.execution.service.ExecutionService
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.question.aggregate.QuestionCustomRepository
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.question.aggregate.QuestionFactory
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.question.aggregate.sagas.factories.SagasQuestionFactory
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.question.aggregate.sagas.repositories.QuestionCustomRepositorySagas
-import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.question.aggregate.QuestionRepository
-import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.question.coordination.eventProcessing.QuestionEventProcessing
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.question.coordination.functionalities.QuestionFunctionalities
-import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.question.notification.handling.QuestionEventHandling
-import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.question.notification.handling.handlers.QuestionEventHandler
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.question.service.QuestionService
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.quiz.aggregate.QuizCustomRepository
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.quiz.aggregate.QuizFactory
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.quiz.aggregate.sagas.factories.SagasQuizFactory
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.quiz.aggregate.sagas.repositories.QuizCustomRepositorySagas
-import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.quiz.aggregate.QuizRepository
-import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.quiz.coordination.eventProcessing.QuizEventProcessing
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.quiz.coordination.functionalities.QuizFunctionalities
-import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.quiz.notification.handling.QuizEventHandling
-import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.quiz.notification.handling.handlers.QuizEventHandler
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.quiz.service.QuizService
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.quizanswer.aggregate.QuizAnswerCustomRepository
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.quizanswer.aggregate.QuizAnswerFactory
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.quizanswer.aggregate.sagas.factories.SagasQuizAnswerFactory
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.quizanswer.aggregate.sagas.repositories.QuizAnswerCustomRepositorySagas
-import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.quizanswer.aggregate.QuizAnswerRepository
-import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.quizanswer.coordination.eventProcessing.QuizAnswerEventProcessing
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.quizanswer.coordination.functionalities.QuizAnswerFunctionalities
-import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.quizanswer.notification.handling.QuizAnswerEventHandling
-import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.quizanswer.notification.handling.handlers.QuizAnswerEventHandler
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.quizanswer.service.QuizAnswerService
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.tournament.aggregate.sagas.factories.SagasTournamentFactory
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.tournament.aggregate.sagas.repositories.TournamentCustomRepositorySagas
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.tournament.aggregate.TournamentCustomRepository
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.tournament.aggregate.TournamentFactory
-import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.tournament.aggregate.TournamentRepository
-import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.tournament.coordination.eventProcessing.TournamentEventProcessing
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.tournament.coordination.functionalities.TournamentFunctionalities
-import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.tournament.notification.handling.TournamentEventHandling
-import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.tournament.notification.handling.handlers.TournamentEventHandler
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.tournament.service.TournamentService
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.unitOfWork.UnitOfWorkService
 
@@ -127,6 +110,21 @@ class BeanConfigurationSagas {
     @Bean
     EventService eventService() {
         return new EventService()
+    }
+
+    @Bean
+    EventHandlerRegistry eventHandlerRegistry(ApplicationContext applicationContext) {
+        return new EventHandlerRegistry(applicationContext)
+    }
+
+    @Bean
+    SubscriberAggregateReader subscriberAggregateReader() {
+        return new SubscriberAggregateReader()
+    }
+
+    @Bean
+    EventPoller eventPoller(EventHandlerRegistry eventHandlerRegistry, SubscriberAggregateReader subscriberAggregateReader, EventService eventService) {
+        return new EventPoller(eventHandlerRegistry, subscriberAggregateReader, eventService)
     }
 
     @Bean
@@ -306,22 +304,6 @@ class BeanConfigurationSagas {
     }
 
     @Bean
-    ExecutionEventHandling executionEventHandling() {
-        return new ExecutionEventHandling()
-    }
-
-    @Bean
-    ExecutionEventHandler executionEventHandler(ExecutionRepository executionRepository,
-                                                ExecutionEventProcessing executionEventProcessing) {
-        return new ExecutionEventHandler(executionRepository, executionEventProcessing)
-    }
-
-    @Bean
-    ExecutionEventProcessing executionEventProcessing() {
-        return new ExecutionEventProcessing()
-    }
-
-    @Bean
     SagasQuestionFactory sagasQuestionFactory() {
         return new SagasQuestionFactory()
     }
@@ -343,22 +325,6 @@ class BeanConfigurationSagas {
     @Bean
     QuestionFunctionalities questionFunctionalities() {
         return new QuestionFunctionalities()
-    }
-
-    @Bean
-    QuestionEventHandling questionEventHandling() {
-        return new QuestionEventHandling()
-    }
-
-    @Bean
-    QuestionEventHandler questionEventHandler(QuestionRepository questionRepository,
-                                              QuestionEventProcessing questionEventProcessing) {
-        return new QuestionEventHandler(questionRepository, questionEventProcessing)
-    }
-
-    @Bean
-    QuestionEventProcessing questionEventProcessing() {
-        return new QuestionEventProcessing()
     }
 
     @Bean
@@ -386,22 +352,6 @@ class BeanConfigurationSagas {
     }
 
     @Bean
-    QuizEventHandling quizEventHandling() {
-        return new QuizEventHandling()
-    }
-
-    @Bean
-    QuizEventHandler quizEventHandler(QuizRepository quizRepository,
-                                      QuizEventProcessing quizEventProcessing) {
-        return new QuizEventHandler(quizRepository, quizEventProcessing)
-    }
-
-    @Bean
-    QuizEventProcessing quizEventProcessing() {
-        return new QuizEventProcessing()
-    }
-
-    @Bean
     SagasQuizAnswerFactory sagasQuizAnswerFactory() {
         return new SagasQuizAnswerFactory()
     }
@@ -426,22 +376,6 @@ class BeanConfigurationSagas {
     }
 
     @Bean
-    QuizAnswerEventHandling quizAnswerEventHandling() {
-        return new QuizAnswerEventHandling()
-    }
-
-    @Bean
-    QuizAnswerEventHandler quizAnswerEventHandler(QuizAnswerRepository quizAnswerRepository,
-                                                  QuizAnswerEventProcessing quizAnswerEventProcessing) {
-        return new QuizAnswerEventHandler(quizAnswerRepository, quizAnswerEventProcessing)
-    }
-
-    @Bean
-    QuizAnswerEventProcessing quizAnswerEventProcessing() {
-        return new QuizAnswerEventProcessing()
-    }
-
-    @Bean
     SagasTournamentFactory sagasTournamentFactory() {
         return new SagasTournamentFactory()
     }
@@ -463,21 +397,5 @@ class BeanConfigurationSagas {
     @Bean
     TournamentFunctionalities tournamentFunctionalities() {
         return new TournamentFunctionalities()
-    }
-
-    @Bean
-    TournamentEventHandling tournamentEventHandling() {
-        return new TournamentEventHandling()
-    }
-
-    @Bean
-    TournamentEventHandler tournamentEventHandler(TournamentRepository tournamentRepository,
-                                                  TournamentEventProcessing tournamentEventProcessing) {
-        return new TournamentEventHandler(tournamentRepository, tournamentEventProcessing)
-    }
-
-    @Bean
-    TournamentEventProcessing tournamentEventProcessing() {
-        return new TournamentEventProcessing()
     }
 }

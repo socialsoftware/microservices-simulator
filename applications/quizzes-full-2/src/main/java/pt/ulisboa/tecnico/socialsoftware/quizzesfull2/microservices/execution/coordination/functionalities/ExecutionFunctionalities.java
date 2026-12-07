@@ -3,10 +3,17 @@ package pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.execution.c
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandGateway;
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventConsumer;
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventHandler;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.aggregate.GenericSagaState;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.aggregate.SagaAggregate;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.SagaUnitOfWork;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.SagaUnitOfWorkService;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.ActivateUserEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.AnonymizeStudentEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.DeleteUserEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.UpdateStudentNameEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.execution.aggregate.Execution;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.execution.aggregate.ExecutionDto;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.execution.coordination.sagas.CreateExecutionFunctionalitySagas;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.execution.coordination.sagas.DeleteExecutionFunctionalitySagas;
@@ -21,6 +28,7 @@ import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.execution.se
 import java.util.List;
 
 @Service
+@EventConsumer(Execution.class)
 public class ExecutionFunctionalities {
     @Autowired
     private SagaUnitOfWorkService unitOfWorkService;
@@ -89,8 +97,11 @@ public class ExecutionFunctionalities {
         saga.executeWorkflow(unitOfWork);
     }
 
-    public void setStudentActiveByEvent(Integer executionAggregateId, Integer userAggregateId, Boolean active,
-                                        Long userVersion) {
+    @EventHandler
+    public void setStudentActiveByEvent(Integer executionAggregateId, ActivateUserEvent event) {
+        Integer userAggregateId = event.getUserAggregateId();
+        Boolean active = event.isActive();
+        Long userVersion = event.getPublisherAggregateVersion();
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("setStudentActiveByEvent");
         if (isInSaga(executionAggregateId, unitOfWork)) {
             return;
@@ -99,8 +110,11 @@ public class ExecutionFunctionalities {
         unitOfWorkService.commit(unitOfWork);
     }
 
-    public void setStudentNameByEvent(Integer executionAggregateId, Integer userAggregateId, String userName,
-                                      Long userVersion) {
+    @EventHandler
+    public void setStudentNameByEvent(Integer executionAggregateId, UpdateStudentNameEvent event) {
+        Integer userAggregateId = event.getStudentAggregateId();
+        String userName = event.getUpdatedName();
+        Long userVersion = event.getPublisherAggregateVersion();
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("setStudentNameByEvent");
         if (isInSaga(executionAggregateId, unitOfWork)) {
             return;
@@ -109,8 +123,12 @@ public class ExecutionFunctionalities {
         unitOfWorkService.commit(unitOfWork);
     }
 
-    public void anonymizeStudentByEvent(Integer executionAggregateId, Integer userAggregateId, String userName,
-                                        String userUsername, Long userVersion) {
+    @EventHandler
+    public void anonymizeStudentByEvent(Integer executionAggregateId, AnonymizeStudentEvent event) {
+        Integer userAggregateId = event.getStudentAggregateId();
+        String userName = event.getName();
+        String userUsername = event.getUsername();
+        Long userVersion = event.getPublisherAggregateVersion();
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("anonymizeStudentByEvent");
         if (isInSaga(executionAggregateId, unitOfWork)) {
             return;
@@ -120,7 +138,9 @@ public class ExecutionFunctionalities {
         unitOfWorkService.commit(unitOfWork);
     }
 
-    public void removeDeletedStudentByEvent(Integer executionAggregateId, Integer userAggregateId) {
+    @EventHandler
+    public void removeDeletedStudentByEvent(Integer executionAggregateId, DeleteUserEvent event) {
+        Integer userAggregateId = event.getUserAggregateId();
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("removeDeletedStudentByEvent");
         if (isInSaga(executionAggregateId, unitOfWork)) {
             return;

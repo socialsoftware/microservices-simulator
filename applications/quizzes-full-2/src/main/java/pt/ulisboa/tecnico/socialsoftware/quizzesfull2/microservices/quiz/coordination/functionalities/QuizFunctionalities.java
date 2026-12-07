@@ -3,10 +3,16 @@ package pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.quiz.coordi
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandGateway;
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventConsumer;
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventHandler;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.aggregate.GenericSagaState;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.aggregate.SagaAggregate;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.SagaUnitOfWork;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.SagaUnitOfWorkService;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.DeleteCourseExecutionEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.DeleteQuestionEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.UpdateQuestionEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.quiz.aggregate.Quiz;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.quiz.aggregate.QuizDto;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.quiz.coordination.sagas.CreateQuizFunctionalitySagas;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.quiz.coordination.sagas.GetQuizByIdFunctionalitySagas;
@@ -18,6 +24,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 @Service
+@EventConsumer(Quiz.class)
 public class QuizFunctionalities {
     @Autowired
     private SagaUnitOfWorkService unitOfWorkService;
@@ -60,8 +67,12 @@ public class QuizFunctionalities {
         saga.executeWorkflow(unitOfWork);
     }
 
-    public void setQuestionDetailsByEvent(Integer quizAggregateId, Integer questionAggregateId, String title,
-                                          String content, Long questionVersion) {
+    @EventHandler
+    public void setQuestionDetailsByEvent(Integer quizAggregateId, UpdateQuestionEvent event) {
+        Integer questionAggregateId = event.getQuestionAggregateId();
+        String title = event.getTitle();
+        String content = event.getContent();
+        Long questionVersion = event.getPublisherAggregateVersion();
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("setQuestionDetailsByEvent");
         if (isInSaga(quizAggregateId, unitOfWork)) {
             return;
@@ -71,7 +82,9 @@ public class QuizFunctionalities {
         unitOfWorkService.commit(unitOfWork);
     }
 
-    public void invalidateForDeletedQuestionByEvent(Integer quizAggregateId, Integer questionAggregateId) {
+    @EventHandler
+    public void invalidateForDeletedQuestionByEvent(Integer quizAggregateId, DeleteQuestionEvent event) {
+        Integer questionAggregateId = event.getQuestionAggregateId();
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("invalidateForDeletedQuestionByEvent");
         if (isInSaga(quizAggregateId, unitOfWork)) {
             return;
@@ -80,7 +93,9 @@ public class QuizFunctionalities {
         unitOfWorkService.commit(unitOfWork);
     }
 
-    public void removeForDeletedExecutionByEvent(Integer quizAggregateId, Integer executionAggregateId) {
+    @EventHandler
+    public void removeForDeletedExecutionByEvent(Integer quizAggregateId, DeleteCourseExecutionEvent event) {
+        Integer executionAggregateId = event.getExecutionAggregateId();
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("removeForDeletedExecutionByEvent");
         if (isInSaga(quizAggregateId, unitOfWork)) {
             return;

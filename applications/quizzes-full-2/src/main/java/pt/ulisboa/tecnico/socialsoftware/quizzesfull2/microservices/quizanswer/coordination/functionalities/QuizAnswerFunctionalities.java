@@ -3,10 +3,20 @@ package pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.quizanswer.
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandGateway;
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventConsumer;
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventHandler;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.aggregate.GenericSagaState;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.aggregate.SagaAggregate;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.SagaUnitOfWork;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.SagaUnitOfWorkService;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.AnonymizeStudentEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.DeleteCourseExecutionEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.DeleteUserEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.DisenrollStudentFromCourseExecutionEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.InvalidateQuizEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.UpdateQuestionEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.events.UpdateStudentNameEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.quizanswer.aggregate.QuizAnswer;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.quizanswer.aggregate.QuizAnswerDto;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.quizanswer.coordination.sagas.AnswerQuestionFunctionalitySagas;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.quizanswer.coordination.sagas.ConcludeQuizFunctionalitySagas;
@@ -16,6 +26,7 @@ import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.quizanswer.c
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull2.microservices.quizanswer.service.QuizAnswerService;
 
 @Service
+@EventConsumer(QuizAnswer.class)
 public class QuizAnswerFunctionalities {
     @Autowired
     private SagaUnitOfWorkService unitOfWorkService;
@@ -66,8 +77,11 @@ public class QuizAnswerFunctionalities {
         saga.executeWorkflow(unitOfWork);
     }
 
-    public void setStudentNameByEvent(Integer quizAnswerAggregateId, Integer userAggregateId, String userName,
-                                      Long userVersion) {
+    @EventHandler
+    public void setStudentNameByEvent(Integer quizAnswerAggregateId, UpdateStudentNameEvent event) {
+        Integer userAggregateId = event.getStudentAggregateId();
+        String userName = event.getUpdatedName();
+        Long userVersion = event.getPublisherAggregateVersion();
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("setStudentNameByEvent");
         if (isInSaga(quizAnswerAggregateId, unitOfWork)) {
             return;
@@ -79,8 +93,11 @@ public class QuizAnswerFunctionalities {
 
     // The student snapshot caches no username, so anonymizing it is exactly the name replacement
     // setStudentName already performs.
-    public void anonymizeStudentByEvent(Integer quizAnswerAggregateId, Integer userAggregateId, String userName,
-                                        Long userVersion) {
+    @EventHandler
+    public void anonymizeStudentByEvent(Integer quizAnswerAggregateId, AnonymizeStudentEvent event) {
+        Integer userAggregateId = event.getStudentAggregateId();
+        String userName = event.getName();
+        Long userVersion = event.getPublisherAggregateVersion();
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("anonymizeStudentByEvent");
         if (isInSaga(quizAnswerAggregateId, unitOfWork)) {
             return;
@@ -90,7 +107,9 @@ public class QuizAnswerFunctionalities {
         unitOfWorkService.commit(unitOfWork);
     }
 
-    public void removeForDeletedStudentByEvent(Integer quizAnswerAggregateId, Integer userAggregateId) {
+    @EventHandler
+    public void removeForDeletedStudentByEvent(Integer quizAnswerAggregateId, DeleteUserEvent event) {
+        Integer userAggregateId = event.getUserAggregateId();
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("removeForDeletedStudentByEvent");
         if (isInSaga(quizAnswerAggregateId, unitOfWork)) {
             return;
@@ -99,8 +118,10 @@ public class QuizAnswerFunctionalities {
         unitOfWorkService.commit(unitOfWork);
     }
 
-    public void setQuestionVersionByEvent(Integer quizAnswerAggregateId, Integer questionAggregateId,
-                                          Long questionVersion) {
+    @EventHandler
+    public void setQuestionVersionByEvent(Integer quizAnswerAggregateId, UpdateQuestionEvent event) {
+        Integer questionAggregateId = event.getQuestionAggregateId();
+        Long questionVersion = event.getPublisherAggregateVersion();
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("setQuestionVersionByEvent");
         if (isInSaga(quizAnswerAggregateId, unitOfWork)) {
             return;
@@ -110,7 +131,9 @@ public class QuizAnswerFunctionalities {
         unitOfWorkService.commit(unitOfWork);
     }
 
-    public void removeForDeletedExecutionByEvent(Integer quizAnswerAggregateId, Integer executionAggregateId) {
+    @EventHandler
+    public void removeForDeletedExecutionByEvent(Integer quizAnswerAggregateId, DeleteCourseExecutionEvent event) {
+        Integer executionAggregateId = event.getExecutionAggregateId();
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("removeForDeletedExecutionByEvent");
         if (isInSaga(quizAnswerAggregateId, unitOfWork)) {
             return;
@@ -119,8 +142,11 @@ public class QuizAnswerFunctionalities {
         unitOfWorkService.commit(unitOfWork);
     }
 
-    public void removeForDisenrolledStudentByEvent(Integer quizAnswerAggregateId, Integer executionAggregateId,
-                                                   Integer userAggregateId) {
+    @EventHandler
+    public void removeForDisenrolledStudentByEvent(Integer quizAnswerAggregateId,
+                                                   DisenrollStudentFromCourseExecutionEvent event) {
+        Integer executionAggregateId = event.getExecutionAggregateId();
+        Integer userAggregateId = event.getStudentAggregateId();
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("removeForDisenrolledStudentByEvent");
         if (isInSaga(quizAnswerAggregateId, unitOfWork)) {
             return;
@@ -130,7 +156,9 @@ public class QuizAnswerFunctionalities {
         unitOfWorkService.commit(unitOfWork);
     }
 
-    public void removeForInvalidatedQuizByEvent(Integer quizAnswerAggregateId, Integer quizAggregateId) {
+    @EventHandler
+    public void removeForInvalidatedQuizByEvent(Integer quizAnswerAggregateId, InvalidateQuizEvent event) {
+        Integer quizAggregateId = event.getQuizAggregateId();
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("removeForInvalidatedQuizByEvent");
         if (isInSaga(quizAnswerAggregateId, unitOfWork)) {
             return;
