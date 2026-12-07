@@ -3,8 +3,19 @@ package pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.tournament.c
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandGateway;
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventConsumer;
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventHandler;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.SagaUnitOfWork;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.SagaUnitOfWorkService;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.AnonymizeStudentEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.DeleteCourseExecutionEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.DeleteTopicEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.DeleteUserEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.InvalidateQuizEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.QuizAnswerQuestionAnswerEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.UpdateStudentNameEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.UpdateTopicEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.tournament.aggregate.Tournament;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.tournament.aggregate.TournamentDto;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.tournament.service.TournamentService;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.tournament.coordination.sagas.AddParticipantFunctionalitySagas;
@@ -20,6 +31,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 @Service
+@EventConsumer(Tournament.class)
 public class TournamentFunctionalities {
 
     @Autowired
@@ -102,51 +114,60 @@ public class TournamentFunctionalities {
         saga.executeWorkflow(unitOfWork);
     }
 
-    public void removeUserFromTournamentByEvent(Integer tournamentId, Integer userAggregateId) {
+    @EventHandler
+    public void removeUserFromTournamentByEvent(Integer tournamentId, DeleteUserEvent event) {
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("removeUserFromTournamentByEvent");
-        tournamentService.removeUserFromTournamentByEvent(tournamentId, userAggregateId, unitOfWork);
+        tournamentService.removeUserFromTournamentByEvent(tournamentId, event.getPublisherAggregateId(), unitOfWork);
         unitOfWorkService.commit(unitOfWork);
     }
 
-    public void updateStudentNameByEvent(Integer tournamentId, Integer userAggregateId, String name) {
+    @EventHandler
+    public void updateStudentNameByEvent(Integer tournamentId, UpdateStudentNameEvent event) {
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("updateStudentNameByEvent");
-        tournamentService.updateStudentNameByEvent(tournamentId, userAggregateId, name, unitOfWork);
+        tournamentService.updateStudentNameByEvent(tournamentId, event.getStudentAggregateId(), event.getUpdatedName(), unitOfWork);
         unitOfWorkService.commit(unitOfWork);
     }
 
-    public void anonymizeStudentByEvent(Integer tournamentId, Integer userAggregateId, String name, String username) {
+    @EventHandler
+    public void anonymizeStudentByEvent(Integer tournamentId, AnonymizeStudentEvent event) {
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("anonymizeStudentByEvent");
-        tournamentService.anonymizeStudentByEvent(tournamentId, userAggregateId, name, username, unitOfWork);
+        tournamentService.anonymizeStudentByEvent(tournamentId, event.getStudentAggregateId(), event.getName(),
+                event.getUsername(), unitOfWork);
         unitOfWorkService.commit(unitOfWork);
     }
 
-    public void updateTopicNameByEvent(Integer tournamentId, Integer topicAggregateId, String topicName) {
+    @EventHandler
+    public void updateTopicNameByEvent(Integer tournamentId, UpdateTopicEvent event) {
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("updateTopicNameByEvent");
-        tournamentService.updateTopicNameByEvent(tournamentId, topicAggregateId, topicName, unitOfWork);
+        tournamentService.updateTopicNameByEvent(tournamentId, event.getPublisherAggregateId(), event.getTopicName(), unitOfWork);
         unitOfWorkService.commit(unitOfWork);
     }
 
-    public void removeTopicByEvent(Integer tournamentId, Integer topicAggregateId) {
+    @EventHandler
+    public void removeTopicByEvent(Integer tournamentId, DeleteTopicEvent event) {
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("removeTopicByEvent");
-        tournamentService.removeTopicByEvent(tournamentId, topicAggregateId, unitOfWork);
+        tournamentService.removeTopicByEvent(tournamentId, event.getPublisherAggregateId(), unitOfWork);
         unitOfWorkService.commit(unitOfWork);
     }
 
-    public void removeTournamentByExecutionByEvent(Integer tournamentId) {
+    @EventHandler
+    public void removeTournamentByExecutionByEvent(Integer tournamentId, DeleteCourseExecutionEvent event) {
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("removeTournamentByExecutionByEvent");
         tournamentService.removeTournamentByExecutionByEvent(tournamentId, unitOfWork);
         unitOfWorkService.commit(unitOfWork);
     }
 
-    public void removeTournamentByQuizByEvent(Integer tournamentId) {
+    @EventHandler
+    public void removeTournamentByQuizByEvent(Integer tournamentId, InvalidateQuizEvent event) {
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("removeTournamentByQuizByEvent");
         tournamentService.removeTournamentByQuizByEvent(tournamentId, unitOfWork);
         unitOfWorkService.commit(unitOfWork);
     }
 
-    public void updateParticipantAnsweredByEvent(Integer tournamentId, Integer userAggregateId) {
+    @EventHandler
+    public void updateParticipantAnsweredByEvent(Integer tournamentId, QuizAnswerQuestionAnswerEvent event) {
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("updateParticipantAnsweredByEvent");
-        tournamentService.updateParticipantAnsweredByEvent(tournamentId, userAggregateId, unitOfWork);
+        tournamentService.updateParticipantAnsweredByEvent(tournamentId, event.getUserAggregateId(), unitOfWork);
         unitOfWorkService.commit(unitOfWork);
     }
 }

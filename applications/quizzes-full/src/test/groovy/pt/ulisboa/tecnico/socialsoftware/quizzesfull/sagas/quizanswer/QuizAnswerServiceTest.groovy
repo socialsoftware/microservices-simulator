@@ -150,7 +150,7 @@ class QuizAnswerServiceTest extends QuizzesFullSpockTest {
     def "removeQuizAnswer: quiz answer removed, not found via fresh UnitOfWork"() {
         // Spec: plan.md §7 QuizAnswer — DeleteUserEvent/DeleteCourseExecutionEvent/InvalidateQuizEvent
         // self-removal. Event-driven only (called only from QuizAnswerFunctionalities.removeQuizAnswerByEvent,
-        // in turn only called from QuizAnswerEventProcessing with a quiz answer id sourced from its own
+        // in turn only called from its @EventHandler overloads with a quiz answer id sourced from its own
         // active event subscription) — no not-found path is reachable through any legitimate caller, so no
         // not-found case is added here.
         given:

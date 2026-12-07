@@ -5,9 +5,11 @@ import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Import
 import org.springframework.transaction.annotation.Transactional
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventPoller
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.BeanConfigurationSagas
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.DeleteTopicEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.UpdateTopicEvent
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.question.aggregate.Question
-import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.question.notification.handling.QuestionEventHandling
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.topic.aggregate.TopicDto
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.sagas.InterInvariantTestBase
 
@@ -22,7 +24,7 @@ class QuestionInterInvariantTest extends InterInvariantTestBase {
     static class LocalBeanConfiguration extends BeanConfigurationSagas {}
 
     @Autowired
-    QuestionEventHandling questionEventHandling
+    EventPoller eventPoller
 
     def setup() {
         buildFixture([Stage.QUESTION] as Set)
@@ -38,7 +40,7 @@ class QuestionInterInvariantTest extends InterInvariantTestBase {
         topicFunctionalities.updateTopic(topicDto)
 
         and: 'question polls for update topic events'
-        questionEventHandling.handleUpdateTopicEvents()
+        eventPoller.poll(Question, UpdateTopicEvent)
 
         then: 'cached topic name in question is updated'
         def updatedQuestion = loadForCheck(questionId, Question)
@@ -56,7 +58,7 @@ class QuestionInterInvariantTest extends InterInvariantTestBase {
         topicFunctionalities.updateTopic(topicDto)
 
         and: 'question polls for update topic events'
-        questionEventHandling.handleUpdateTopicEvents()
+        eventPoller.poll(Question, UpdateTopicEvent)
 
         then: 'cached topic name for topic1 in question is unchanged'
         def unchanged = loadForCheck(questionId, Question)
@@ -70,7 +72,7 @@ class QuestionInterInvariantTest extends InterInvariantTestBase {
         topicFunctionalities.deleteTopic(topicId)
 
         and: 'question polls for delete topic events'
-        questionEventHandling.handleDeleteTopicEvents()
+        eventPoller.poll(Question, DeleteTopicEvent)
 
         then: 'topic is removed from question'
         def updatedQuestion = loadForCheck(questionId, Question)
@@ -85,7 +87,7 @@ class QuestionInterInvariantTest extends InterInvariantTestBase {
         topicFunctionalities.deleteTopic(topic2.aggregateId)
 
         and: 'question polls for delete topic events'
-        questionEventHandling.handleDeleteTopicEvents()
+        eventPoller.poll(Question, DeleteTopicEvent)
 
         then: 'topic1 is still in question'
         def unchanged = loadForCheck(questionId, Question)

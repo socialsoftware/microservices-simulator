@@ -3,8 +3,14 @@ package pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.quiz.coordin
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandGateway;
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventConsumer;
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventHandler;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.SagaUnitOfWork;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.SagaUnitOfWorkService;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.DeleteCourseExecutionEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.DeleteQuestionEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.UpdateQuestionEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.quiz.aggregate.Quiz;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.quiz.aggregate.QuizDto;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.quiz.coordination.sagas.CreateQuizFunctionalitySagas;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.quiz.coordination.sagas.GetQuizByIdFunctionalitySagas;
@@ -15,6 +21,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 @Service
+@EventConsumer(Quiz.class)
 public class QuizFunctionalities {
 
     @Autowired
@@ -57,16 +64,23 @@ public class QuizFunctionalities {
         return saga.getQuizDto();
     }
 
-    public void updateQuestionInQuizByEvent(Integer quizId, Integer questionAggregateId, String title, String content) {
+    @EventHandler
+    public void updateQuestionInQuizByEvent(Integer quizId, UpdateQuestionEvent event) {
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("updateQuestionInQuizByEvent");
-        quizService.updateQuestionInQuiz(quizId, questionAggregateId, title, content, unitOfWork);
+        quizService.updateQuestionInQuiz(quizId, event.getPublisherAggregateId(), event.getTitle(), event.getContent(), unitOfWork);
         unitOfWorkService.commit(unitOfWork);
     }
 
-    public void removeQuestionFromQuizByEvent(Integer quizId, Integer questionAggregateId) {
+    @EventHandler
+    public void removeQuestionFromQuizByEvent(Integer quizId, DeleteQuestionEvent event) {
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("removeQuestionFromQuizByEvent");
-        quizService.removeQuestionFromQuiz(quizId, questionAggregateId, unitOfWork);
+        quizService.removeQuestionFromQuiz(quizId, event.getPublisherAggregateId(), unitOfWork);
         unitOfWorkService.commit(unitOfWork);
+    }
+
+    @EventHandler
+    public void invalidateQuizByEvent(Integer quizId, DeleteCourseExecutionEvent event) {
+        invalidateQuizByEvent(quizId);
     }
 
     public void invalidateQuizByEvent(Integer quizId) {

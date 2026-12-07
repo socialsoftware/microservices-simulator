@@ -3,8 +3,18 @@ package pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.quizanswer.c
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandGateway;
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventConsumer;
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventHandler;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.SagaUnitOfWork;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.SagaUnitOfWorkService;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.AnonymizeStudentEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.DeleteCourseExecutionEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.DeleteUserEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.DisenrollStudentFromCourseExecutionEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.InvalidateQuizEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.UpdateQuestionEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.UpdateStudentNameEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.quizanswer.aggregate.QuizAnswer;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.quizanswer.aggregate.QuizAnswerDto;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.quizanswer.coordination.sagas.AnswerQuestionFunctionalitySagas;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.quizanswer.coordination.sagas.ConcludeQuizFunctionalitySagas;
@@ -13,6 +23,7 @@ import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.quizanswer.co
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.quizanswer.service.QuizAnswerService;
 
 @Service
+@EventConsumer(QuizAnswer.class)
 public class QuizAnswerFunctionalities {
 
     @Autowired
@@ -49,33 +60,53 @@ public class QuizAnswerFunctionalities {
         saga.executeWorkflow(unitOfWork);
     }
 
+    @EventHandler
+    public void removeQuizAnswerByEvent(Integer quizAnswerId, DeleteUserEvent event) {
+        removeQuizAnswerByEvent(quizAnswerId);
+    }
+
+    @EventHandler
+    public void removeQuizAnswerByEvent(Integer quizAnswerId, DeleteCourseExecutionEvent event) {
+        removeQuizAnswerByEvent(quizAnswerId);
+    }
+
+    @EventHandler
+    public void removeQuizAnswerByEvent(Integer quizAnswerId, InvalidateQuizEvent event) {
+        removeQuizAnswerByEvent(quizAnswerId);
+    }
+
     public void removeQuizAnswerByEvent(Integer quizAnswerId) {
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("removeQuizAnswerByEvent");
         quizAnswerService.removeQuizAnswer(quizAnswerId, unitOfWork);
         unitOfWorkService.commit(unitOfWork);
     }
 
-    public void removeQuizAnswerIfDisenrolledByEvent(Integer quizAnswerId, Integer userId) {
+    @EventHandler
+    public void removeQuizAnswerIfDisenrolledByEvent(Integer quizAnswerId, DisenrollStudentFromCourseExecutionEvent event) {
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("removeQuizAnswerIfDisenrolledByEvent");
-        quizAnswerService.removeQuizAnswerIfUserMatches(quizAnswerId, userId, unitOfWork);
+        quizAnswerService.removeQuizAnswerIfUserMatches(quizAnswerId, event.getUserId(), unitOfWork);
         unitOfWorkService.commit(unitOfWork);
     }
 
-    public void updateStudentNameByEvent(Integer quizAnswerId, String name) {
+    @EventHandler
+    public void updateStudentNameByEvent(Integer quizAnswerId, UpdateStudentNameEvent event) {
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("updateStudentNameByEvent");
-        quizAnswerService.updateStudentName(quizAnswerId, name, unitOfWork);
+        quizAnswerService.updateStudentName(quizAnswerId, event.getUpdatedName(), unitOfWork);
         unitOfWorkService.commit(unitOfWork);
     }
 
-    public void anonymizeStudentByEvent(Integer quizAnswerId, String name, String username) {
+    @EventHandler
+    public void anonymizeStudentByEvent(Integer quizAnswerId, AnonymizeStudentEvent event) {
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("anonymizeStudentByEvent");
-        quizAnswerService.anonymizeStudent(quizAnswerId, name, username, unitOfWork);
+        quizAnswerService.anonymizeStudent(quizAnswerId, event.getName(), event.getUsername(), unitOfWork);
         unitOfWorkService.commit(unitOfWork);
     }
 
-    public void updateQuestionVersionByEvent(Integer quizAnswerId, Integer questionAggregateId, Long newVersion) {
+    @EventHandler
+    public void updateQuestionVersionByEvent(Integer quizAnswerId, UpdateQuestionEvent event) {
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("updateQuestionVersionByEvent");
-        quizAnswerService.updateQuestionVersionInQuizAnswer(quizAnswerId, questionAggregateId, newVersion, unitOfWork);
+        quizAnswerService.updateQuestionVersionInQuizAnswer(quizAnswerId, event.getPublisherAggregateId(),
+                event.getPublisherAggregateVersion(), unitOfWork);
         unitOfWorkService.commit(unitOfWork);
     }
 

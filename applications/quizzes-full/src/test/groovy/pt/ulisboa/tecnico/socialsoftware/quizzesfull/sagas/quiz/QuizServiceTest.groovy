@@ -107,7 +107,7 @@ class QuizServiceTest extends QuizzesFullSpockTest {
 
     def "updateQuestionInQuiz: cached question title/content persisted through a fresh UnitOfWork"() {
         // Spec: plan.md §6 Quiz — QUESTION_EXISTS / UpdateQuestionEvent cached-field update.
-        // Event-driven only (called from QuizEventProcessing.processUpdateQuestionEvent with an
+        // Event-driven only (called from QuizFunctionalities.updateQuestionInQuizByEvent with an
         // existing, active quiz id sourced from its own event subscription) — no not-found path
         // is reachable through any legitimate caller, so no not-found case is added here.
         given:

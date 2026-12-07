@@ -248,8 +248,8 @@ class TournamentServiceTest extends QuizzesFullSpockTest {
 
     def "removeUserFromTournamentByEvent: participant removed, persisted through a fresh UnitOfWork"() {
         // Spec: plan.md §8 Tournament — USER_EXISTS / DeleteUserEvent cached participant removal.
-        // Event-driven only (called only via TournamentFunctionalities.*ByEvent from
-        // TournamentEventProcessing with an id sourced from an active event subscription) — no
+        // Event-driven only (called only via the TournamentFunctionalities.*ByEvent @EventHandler
+        // methods, with an id sourced from an active event subscription) — no
         // not-found path is reachable through any legitimate caller.
         given:
         def tournamentDto = createTournament(executionId, userId, [topicId], 1, startTime, endTime)

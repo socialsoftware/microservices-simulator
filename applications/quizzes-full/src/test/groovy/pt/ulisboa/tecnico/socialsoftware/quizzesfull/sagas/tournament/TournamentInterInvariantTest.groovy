@@ -7,10 +7,18 @@ import org.springframework.context.annotation.Import
 import org.springframework.transaction.annotation.Transactional
 import pt.ulisboa.tecnico.socialsoftware.ms.aggregate.Aggregate.AggregateState
 import pt.ulisboa.tecnico.socialsoftware.ms.exception.SimulatorException
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventPoller
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.BeanConfigurationSagas
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.AnonymizeStudentEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.DeleteCourseExecutionEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.DeleteTopicEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.DeleteUserEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.InvalidateQuizEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.QuizAnswerQuestionAnswerEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.UpdateStudentNameEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.UpdateTopicEvent
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.topic.aggregate.TopicDto
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.tournament.aggregate.Tournament
-import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.tournament.notification.handling.TournamentEventHandling
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.sagas.InterInvariantTestBase
 
 // T3 — Subscription (Inter-Invariant): consumer-side event handling for Tournament's subscribed
@@ -29,7 +37,7 @@ class TournamentInterInvariantTest extends InterInvariantTestBase {
     static class LocalBeanConfiguration extends BeanConfigurationSagas {}
 
     @Autowired
-    TournamentEventHandling tournamentEventHandling
+    EventPoller eventPoller
 
     Integer creatorId
 
@@ -45,7 +53,7 @@ class TournamentInterInvariantTest extends InterInvariantTestBase {
         userFunctionalities.deleteUser(creatorId)
 
         and: 'tournament polls for delete user events'
-        tournamentEventHandling.handleDeleteUserEvents()
+        eventPoller.poll(Tournament, DeleteUserEvent)
 
         and: 'attempt to load the now-deleted tournament'
         loadForCheck(tournamentId, Tournament)
@@ -62,7 +70,7 @@ class TournamentInterInvariantTest extends InterInvariantTestBase {
         userFunctionalities.deleteUser(unrelated.aggregateId)
 
         and: 'tournament polls for delete user events'
-        tournamentEventHandling.handleDeleteUserEvents()
+        eventPoller.poll(Tournament, DeleteUserEvent)
 
         then: 'tournament is still active'
         def unchanged = loadForCheck(tournamentId, Tournament)
@@ -76,7 +84,7 @@ class TournamentInterInvariantTest extends InterInvariantTestBase {
         userFunctionalities.updateUserName(creatorId, USER_NAME_2)
 
         and: 'tournament polls for update student name events'
-        tournamentEventHandling.handleUpdateStudentNameEvents()
+        eventPoller.poll(Tournament, UpdateStudentNameEvent)
 
         then: 'cached creator name in tournament is updated'
         def updated = loadForCheck(tournamentId, Tournament)
@@ -91,7 +99,7 @@ class TournamentInterInvariantTest extends InterInvariantTestBase {
         userFunctionalities.updateUserName(unrelated.aggregateId, "New Name")
 
         and: 'tournament polls for update student name events'
-        tournamentEventHandling.handleUpdateStudentNameEvents()
+        eventPoller.poll(Tournament, UpdateStudentNameEvent)
 
         then: 'creator name in tournament is unchanged'
         def unchanged = loadForCheck(tournamentId, Tournament)
@@ -105,7 +113,7 @@ class TournamentInterInvariantTest extends InterInvariantTestBase {
         userFunctionalities.anonymizeUser(creatorId)
 
         and: 'tournament polls for anonymize student events'
-        tournamentEventHandling.handleAnonymizeStudentEvents()
+        eventPoller.poll(Tournament, AnonymizeStudentEvent)
 
         then: 'cached creator name and username in tournament are anonymized'
         def updated = loadForCheck(tournamentId, Tournament)
@@ -121,7 +129,7 @@ class TournamentInterInvariantTest extends InterInvariantTestBase {
         userFunctionalities.anonymizeUser(unrelated.aggregateId)
 
         and: 'tournament polls for anonymize student events'
-        tournamentEventHandling.handleAnonymizeStudentEvents()
+        eventPoller.poll(Tournament, AnonymizeStudentEvent)
 
         then: 'creator name and username in tournament are unchanged'
         def unchanged = loadForCheck(tournamentId, Tournament)
@@ -139,7 +147,7 @@ class TournamentInterInvariantTest extends InterInvariantTestBase {
         topicFunctionalities.updateTopic(topicDto)
 
         and: 'tournament polls for update topic events'
-        tournamentEventHandling.handleUpdateTopicEvents()
+        eventPoller.poll(Tournament, UpdateTopicEvent)
 
         then: 'cached topic name in tournament is updated'
         def updated = loadForCheck(tournamentId, Tournament)
@@ -157,7 +165,7 @@ class TournamentInterInvariantTest extends InterInvariantTestBase {
         topicFunctionalities.updateTopic(topicDto)
 
         and: 'tournament polls for update topic events'
-        tournamentEventHandling.handleUpdateTopicEvents()
+        eventPoller.poll(Tournament, UpdateTopicEvent)
 
         then: 'tournament topic name is unchanged'
         def unchanged = loadForCheck(tournamentId, Tournament)
@@ -171,7 +179,7 @@ class TournamentInterInvariantTest extends InterInvariantTestBase {
         topicFunctionalities.deleteTopic(topicId)
 
         and: 'tournament polls for delete topic events'
-        tournamentEventHandling.handleDeleteTopicEvents()
+        eventPoller.poll(Tournament, DeleteTopicEvent)
 
         then: 'topic is removed from tournament'
         def updated = loadForCheck(tournamentId, Tournament)
@@ -186,7 +194,7 @@ class TournamentInterInvariantTest extends InterInvariantTestBase {
         topicFunctionalities.deleteTopic(topic2.aggregateId)
 
         and: 'tournament polls for delete topic events'
-        tournamentEventHandling.handleDeleteTopicEvents()
+        eventPoller.poll(Tournament, DeleteTopicEvent)
 
         then: 'tournament still contains its topic'
         def unchanged = loadForCheck(tournamentId, Tournament)
@@ -200,7 +208,7 @@ class TournamentInterInvariantTest extends InterInvariantTestBase {
         executionFunctionalities.deleteExecution(executionId)
 
         and: 'tournament polls for delete course execution events'
-        tournamentEventHandling.handleDeleteCourseExecutionEvents()
+        eventPoller.poll(Tournament, DeleteCourseExecutionEvent)
 
         and: 'attempt to load the now-deleted tournament'
         loadForCheck(tournamentId, Tournament)
@@ -217,7 +225,7 @@ class TournamentInterInvariantTest extends InterInvariantTestBase {
         executionFunctionalities.deleteExecution(execution2.aggregateId)
 
         and: 'tournament polls for delete course execution events'
-        tournamentEventHandling.handleDeleteCourseExecutionEvents()
+        eventPoller.poll(Tournament, DeleteCourseExecutionEvent)
 
         then: 'tournament is still active'
         def unchanged = loadForCheck(tournamentId, Tournament)
@@ -234,7 +242,7 @@ class TournamentInterInvariantTest extends InterInvariantTestBase {
         quizFunctionalities.invalidateQuizByEvent(quizId)
 
         and: 'tournament polls for invalidate quiz events'
-        tournamentEventHandling.handleInvalidateQuizEvents()
+        eventPoller.poll(Tournament, InvalidateQuizEvent)
 
         and: 'attempt to load the now-deleted tournament'
         loadForCheck(tournamentId, Tournament)
@@ -251,7 +259,7 @@ class TournamentInterInvariantTest extends InterInvariantTestBase {
         quizFunctionalities.invalidateQuizByEvent(quiz2.aggregateId)
 
         and: 'tournament polls for invalidate quiz events'
-        tournamentEventHandling.handleInvalidateQuizEvents()
+        eventPoller.poll(Tournament, InvalidateQuizEvent)
 
         then: 'tournament is still active'
         def unchanged = loadForCheck(tournamentId, Tournament)
@@ -277,7 +285,7 @@ class TournamentInterInvariantTest extends InterInvariantTestBase {
         quizAnswerFunctionalities.answerQuestion(quizAnswer.aggregateId, questionId, 1, 30)
 
         and: 'tournament polls for quiz answer question answer events'
-        tournamentEventHandling.handleQuizAnswerQuestionAnswerEvents()
+        eventPoller.poll(Tournament, QuizAnswerQuestionAnswerEvent)
 
         then: 'participant answered flag is set and answer count reflects the event'
         def updated = loadForCheck(readyTournamentId, Tournament)
@@ -303,7 +311,7 @@ class TournamentInterInvariantTest extends InterInvariantTestBase {
         quizAnswerFunctionalities.answerQuestion(quizAnswer2.aggregateId, questionId, 1, 30)
 
         and: 'tournament polls for quiz answer question answer events'
-        tournamentEventHandling.handleQuizAnswerQuestionAnswerEvents()
+        eventPoller.poll(Tournament, QuizAnswerQuestionAnswerEvent)
 
         then: 'creator participant answer count is unchanged by the unlinked event'
         def unchanged = loadForCheck(readyTournamentId, Tournament)

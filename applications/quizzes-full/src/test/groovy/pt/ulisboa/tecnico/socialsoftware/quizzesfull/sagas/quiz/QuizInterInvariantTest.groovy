@@ -7,9 +7,12 @@ import org.springframework.context.annotation.Import
 import org.springframework.transaction.annotation.Transactional
 import pt.ulisboa.tecnico.socialsoftware.ms.aggregate.Aggregate.AggregateState
 import pt.ulisboa.tecnico.socialsoftware.ms.exception.SimulatorException
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventPoller
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.BeanConfigurationSagas
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.DeleteCourseExecutionEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.DeleteQuestionEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.UpdateQuestionEvent
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.quiz.aggregate.Quiz
-import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.quiz.notification.handling.QuizEventHandling
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.sagas.InterInvariantTestBase
 
 // T3 — Subscription (Inter-Invariant): consumer-side event handling for Quiz's subscribed
@@ -25,7 +28,7 @@ class QuizInterInvariantTest extends InterInvariantTestBase {
     static class LocalBeanConfiguration extends BeanConfigurationSagas {}
 
     @Autowired
-    QuizEventHandling quizEventHandling
+    EventPoller eventPoller
 
     def setup() {
         buildFixture([Stage.QUIZ] as Set)
@@ -38,7 +41,7 @@ class QuizInterInvariantTest extends InterInvariantTestBase {
         questionFunctionalities.updateQuestion(questionId, "Updated Title", "Updated Content", [topicId])
 
         and: 'quiz polls for update question events'
-        quizEventHandling.handleUpdateQuestionEvents()
+        eventPoller.poll(Quiz, UpdateQuestionEvent)
 
         then: 'cached question fields in quiz are updated'
         def updatedQuiz = loadForCheck(quizId, Quiz)
@@ -53,7 +56,7 @@ class QuizInterInvariantTest extends InterInvariantTestBase {
         questionFunctionalities.updateQuestion(question2.aggregateId, "Q2 Updated", "Q2 Updated Content", [topicId])
 
         and: 'quiz polls for update question events'
-        quizEventHandling.handleUpdateQuestionEvents()
+        eventPoller.poll(Quiz, UpdateQuestionEvent)
 
         then: 'cached question1 fields in quiz are unchanged'
         def unchanged = loadForCheck(quizId, Quiz)
@@ -67,7 +70,7 @@ class QuizInterInvariantTest extends InterInvariantTestBase {
         questionFunctionalities.deleteQuestion(questionId)
 
         and: 'quiz polls for delete question events'
-        quizEventHandling.handleDeleteQuestionEvents()
+        eventPoller.poll(Quiz, DeleteQuestionEvent)
 
         and: 'loading the quiz is attempted'
         loadForCheck(quizId, Quiz)
@@ -84,7 +87,7 @@ class QuizInterInvariantTest extends InterInvariantTestBase {
         questionFunctionalities.deleteQuestion(question2.aggregateId)
 
         and: 'quiz polls for delete question events'
-        quizEventHandling.handleDeleteQuestionEvents()
+        eventPoller.poll(Quiz, DeleteQuestionEvent)
 
         then: 'quiz is still active'
         def unchanged = loadForCheck(quizId, Quiz)
@@ -98,7 +101,7 @@ class QuizInterInvariantTest extends InterInvariantTestBase {
         executionFunctionalities.deleteExecution(executionId)
 
         and: 'quiz polls for delete course execution events'
-        quizEventHandling.handleDeleteCourseExecutionEvents()
+        eventPoller.poll(Quiz, DeleteCourseExecutionEvent)
 
         and: 'loading the quiz is attempted'
         loadForCheck(quizId, Quiz)
@@ -115,7 +118,7 @@ class QuizInterInvariantTest extends InterInvariantTestBase {
         executionFunctionalities.deleteExecution(execution2.aggregateId)
 
         and: 'quiz polls for delete course execution events'
-        quizEventHandling.handleDeleteCourseExecutionEvents()
+        eventPoller.poll(Quiz, DeleteCourseExecutionEvent)
 
         then: 'quiz is still active'
         def unchanged = loadForCheck(quizId, Quiz)

@@ -3,6 +3,8 @@ package pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.execution.co
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandGateway;
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventConsumer;
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventHandler;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.aggregate.GenericSagaState;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.aggregate.SagaAggregate;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.SagaUnitOfWork;
@@ -10,6 +12,9 @@ import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.SagaUni
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.ServiceMapping;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.execution.AnonymizeStudentInExecutionCommand;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.commands.execution.UpdateStudentNameInExecutionCommand;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.AnonymizeStudentEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.DeleteUserEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.UpdateStudentNameEvent;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.execution.aggregate.Execution;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.execution.aggregate.ExecutionDto;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.execution.aggregate.ExecutionStudentDto;
@@ -25,6 +30,7 @@ import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.execution.coo
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.execution.service.ExecutionService;
 
 @Service
+@EventConsumer(Execution.class)
 public class ExecutionFunctionalities {
 
     @Autowired
@@ -102,14 +108,18 @@ public class ExecutionFunctionalities {
         return saga.getExecutionDto();
     }
 
-    public void removeStudentFromExecutionByEvent(Integer executionId, Integer userId) {
+    @EventHandler
+    public void removeStudentFromExecutionByEvent(Integer executionId, DeleteUserEvent event) {
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("removeStudentFromExecutionByEvent");
-        executionService.removeStudentFromExecutionByEvent(executionId, userId, unitOfWork);
+        executionService.removeStudentFromExecutionByEvent(executionId, event.getPublisherAggregateId(), unitOfWork);
         unitOfWorkService.commit(unitOfWork);
     }
 
-    public void updateStudentNameByEvent(Integer executionId, Integer userId, String name) {
+    @EventHandler
+    public void updateStudentNameByEvent(Integer executionId, UpdateStudentNameEvent event) {
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("updateStudentNameByEvent");
+        Integer userId = event.getStudentAggregateId();
+        String name = event.getUpdatedName();
         Execution aggregate = (Execution) unitOfWorkService.aggregateLoadAndRegisterRead(executionId, unitOfWork);
         if (!GenericSagaState.NOT_IN_SAGA.equals(((SagaAggregate) aggregate).getSagaState())) {
             return;
@@ -119,8 +129,10 @@ public class ExecutionFunctionalities {
         unitOfWorkService.commit(unitOfWork);
     }
 
-    public void anonymizeStudentByEvent(Integer executionId, Integer userId) {
+    @EventHandler
+    public void anonymizeStudentByEvent(Integer executionId, AnonymizeStudentEvent event) {
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("anonymizeStudentByEvent");
+        Integer userId = event.getStudentAggregateId();
         Execution aggregate = (Execution) unitOfWorkService.aggregateLoadAndRegisterRead(executionId, unitOfWork);
         if (!GenericSagaState.NOT_IN_SAGA.equals(((SagaAggregate) aggregate).getSagaState())) {
             return;

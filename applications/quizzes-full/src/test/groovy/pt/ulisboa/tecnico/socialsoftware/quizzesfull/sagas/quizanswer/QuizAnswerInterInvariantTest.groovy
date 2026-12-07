@@ -7,9 +7,16 @@ import org.springframework.context.annotation.Import
 import org.springframework.transaction.annotation.Transactional
 import pt.ulisboa.tecnico.socialsoftware.ms.aggregate.Aggregate.AggregateState
 import pt.ulisboa.tecnico.socialsoftware.ms.exception.SimulatorException
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventPoller
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.BeanConfigurationSagas
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.AnonymizeStudentEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.DeleteCourseExecutionEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.DeleteUserEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.DisenrollStudentFromCourseExecutionEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.InvalidateQuizEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.UpdateQuestionEvent
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.UpdateStudentNameEvent
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.quizanswer.aggregate.QuizAnswer
-import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.quizanswer.notification.handling.QuizAnswerEventHandling
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.sagas.InterInvariantTestBase
 
 // T3 — Subscription (Inter-Invariant): consumer-side event handling for QuizAnswer's subscribed
@@ -27,7 +34,7 @@ class QuizAnswerInterInvariantTest extends InterInvariantTestBase {
     static class LocalBeanConfiguration extends BeanConfigurationSagas {}
 
     @Autowired
-    QuizAnswerEventHandling quizAnswerEventHandling
+    EventPoller eventPoller
 
     def setup() {
         buildFixture([Stage.QUIZ, Stage.ENROLLMENT] as Set)
@@ -43,7 +50,7 @@ class QuizAnswerInterInvariantTest extends InterInvariantTestBase {
         userFunctionalities.deleteUser(userId)
 
         and: 'quizAnswer polls for delete user events'
-        quizAnswerEventHandling.handleDeleteUserEvents()
+        eventPoller.poll(QuizAnswer, DeleteUserEvent)
 
         and: 'attempt to load the now-deleted quizAnswer'
         loadForCheck(quizAnswer.aggregateId, QuizAnswer)
@@ -61,7 +68,7 @@ class QuizAnswerInterInvariantTest extends InterInvariantTestBase {
         userFunctionalities.deleteUser(user2.aggregateId)
 
         and: 'quizAnswer polls for delete user events'
-        quizAnswerEventHandling.handleDeleteUserEvents()
+        eventPoller.poll(QuizAnswer, DeleteUserEvent)
 
         then: 'quizAnswer is still active'
         def unchanged = loadForCheck(quizAnswer.aggregateId, QuizAnswer)
@@ -78,7 +85,7 @@ class QuizAnswerInterInvariantTest extends InterInvariantTestBase {
         userFunctionalities.updateUserName(userId, USER_NAME_2)
 
         and: 'quizAnswer polls for update student name events'
-        quizAnswerEventHandling.handleUpdateStudentNameEvents()
+        eventPoller.poll(QuizAnswer, UpdateStudentNameEvent)
 
         then: 'cached user name in quizAnswer is updated'
         def updated = loadForCheck(quizAnswer.aggregateId, QuizAnswer)
@@ -94,7 +101,7 @@ class QuizAnswerInterInvariantTest extends InterInvariantTestBase {
         userFunctionalities.updateUserName(user2.aggregateId, "New Name")
 
         and: 'quizAnswer polls for update student name events'
-        quizAnswerEventHandling.handleUpdateStudentNameEvents()
+        eventPoller.poll(QuizAnswer, UpdateStudentNameEvent)
 
         then: 'cached user name in quizAnswer is unchanged'
         def unchanged = loadForCheck(quizAnswer.aggregateId, QuizAnswer)
@@ -111,7 +118,7 @@ class QuizAnswerInterInvariantTest extends InterInvariantTestBase {
         userFunctionalities.anonymizeUser(userId)
 
         and: 'quizAnswer polls for anonymize student events'
-        quizAnswerEventHandling.handleAnonymizeStudentEvents()
+        eventPoller.poll(QuizAnswer, AnonymizeStudentEvent)
 
         then: 'cached user fields in quizAnswer are anonymized'
         def updated = loadForCheck(quizAnswer.aggregateId, QuizAnswer)
@@ -128,7 +135,7 @@ class QuizAnswerInterInvariantTest extends InterInvariantTestBase {
         userFunctionalities.anonymizeUser(user2.aggregateId)
 
         and: 'quizAnswer polls for anonymize student events'
-        quizAnswerEventHandling.handleAnonymizeStudentEvents()
+        eventPoller.poll(QuizAnswer, AnonymizeStudentEvent)
 
         then: 'cached user fields in quizAnswer are unchanged'
         def unchanged = loadForCheck(quizAnswer.aggregateId, QuizAnswer)
@@ -146,7 +153,7 @@ class QuizAnswerInterInvariantTest extends InterInvariantTestBase {
         executionFunctionalities.disenrollStudent(executionId, userId)
 
         and: 'quizAnswer polls for disenroll student events'
-        quizAnswerEventHandling.handleDisenrollStudentFromCourseExecutionEvents()
+        eventPoller.poll(QuizAnswer, DisenrollStudentFromCourseExecutionEvent)
 
         and: 'attempt to load the now-deleted quizAnswer'
         loadForCheck(quizAnswer.aggregateId, QuizAnswer)
@@ -165,7 +172,7 @@ class QuizAnswerInterInvariantTest extends InterInvariantTestBase {
         executionFunctionalities.disenrollStudent(executionId, user2.aggregateId)
 
         and: 'quizAnswer polls for disenroll student events'
-        quizAnswerEventHandling.handleDisenrollStudentFromCourseExecutionEvents()
+        eventPoller.poll(QuizAnswer, DisenrollStudentFromCourseExecutionEvent)
 
         then: 'quizAnswer for user1 is still active'
         def unchanged = loadForCheck(quizAnswer.aggregateId, QuizAnswer)
@@ -185,7 +192,7 @@ class QuizAnswerInterInvariantTest extends InterInvariantTestBase {
         questionFunctionalities.updateQuestion(questionId, "Updated Title", "Updated Content", [topicId])
 
         and: 'quizAnswer polls for update question events'
-        quizAnswerEventHandling.handleUpdateQuestionEvents()
+        eventPoller.poll(QuizAnswer, UpdateQuestionEvent)
 
         then: 'cached questionVersion in questionAnswer is updated to the new version'
         def updated = loadForCheck(quizAnswer.aggregateId, QuizAnswer)
@@ -205,7 +212,7 @@ class QuizAnswerInterInvariantTest extends InterInvariantTestBase {
         questionFunctionalities.updateQuestion(question2.aggregateId, "Q2 Updated", "Q2 Updated Content", [topicId])
 
         and: 'quizAnswer polls for update question events'
-        quizAnswerEventHandling.handleUpdateQuestionEvents()
+        eventPoller.poll(QuizAnswer, UpdateQuestionEvent)
 
         then: 'questionVersion for the answered question is unchanged'
         def unchanged = loadForCheck(quizAnswer.aggregateId, QuizAnswer)
@@ -223,7 +230,7 @@ class QuizAnswerInterInvariantTest extends InterInvariantTestBase {
         executionFunctionalities.deleteExecution(executionId)
 
         and: 'quizAnswer polls for delete course execution events'
-        quizAnswerEventHandling.handleDeleteCourseExecutionEvents()
+        eventPoller.poll(QuizAnswer, DeleteCourseExecutionEvent)
 
         and: 'attempt to load the now-deleted quizAnswer'
         loadForCheck(quizAnswer.aggregateId, QuizAnswer)
@@ -241,7 +248,7 @@ class QuizAnswerInterInvariantTest extends InterInvariantTestBase {
         executionFunctionalities.deleteExecution(execution2.aggregateId)
 
         and: 'quizAnswer polls for delete course execution events'
-        quizAnswerEventHandling.handleDeleteCourseExecutionEvents()
+        eventPoller.poll(QuizAnswer, DeleteCourseExecutionEvent)
 
         then: 'quizAnswer is still active'
         def unchanged = loadForCheck(quizAnswer.aggregateId, QuizAnswer)
@@ -258,7 +265,7 @@ class QuizAnswerInterInvariantTest extends InterInvariantTestBase {
         quizFunctionalities.invalidateQuizByEvent(quizId)
 
         and: 'quizAnswer polls for invalidate quiz events'
-        quizAnswerEventHandling.handleInvalidateQuizEvents()
+        eventPoller.poll(QuizAnswer, InvalidateQuizEvent)
 
         and: 'attempt to load the now-deleted quizAnswer'
         loadForCheck(quizAnswer.aggregateId, QuizAnswer)
@@ -276,7 +283,7 @@ class QuizAnswerInterInvariantTest extends InterInvariantTestBase {
         quizFunctionalities.invalidateQuizByEvent(quiz2.aggregateId)
 
         and: 'quizAnswer polls for invalidate quiz events'
-        quizAnswerEventHandling.handleInvalidateQuizEvents()
+        eventPoller.poll(QuizAnswer, InvalidateQuizEvent)
 
         then: 'quizAnswer is still active'
         def unchanged = loadForCheck(quizAnswer.aggregateId, QuizAnswer)

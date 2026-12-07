@@ -3,9 +3,14 @@ package pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.question.coo
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandGateway;
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventConsumer;
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventHandler;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.SagaUnitOfWork;
 import pt.ulisboa.tecnico.socialsoftware.ms.transaction.sagas.unitOfWork.SagaUnitOfWorkService;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.DeleteTopicEvent;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.events.UpdateTopicEvent;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.question.aggregate.Option;
+import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.question.aggregate.Question;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.question.aggregate.QuestionDto;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.question.coordination.sagas.CreateQuestionFunctionalitySagas;
 import pt.ulisboa.tecnico.socialsoftware.quizzesfull.microservices.question.coordination.sagas.DeleteQuestionFunctionalitySagas;
@@ -18,6 +23,7 @@ import java.util.List;
 import java.util.Set;
 
 @Service
+@EventConsumer(Question.class)
 public class QuestionFunctionalities {
 
     @Autowired
@@ -73,15 +79,17 @@ public class QuestionFunctionalities {
         return saga.getQuestions();
     }
 
-    public void updateTopicNameInQuestionByEvent(Integer questionId, Integer topicId, String topicName) {
+    @EventHandler
+    public void updateTopicNameInQuestionByEvent(Integer questionId, UpdateTopicEvent event) {
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("updateTopicNameInQuestionByEvent");
-        questionService.updateTopicNameInQuestion(questionId, topicId, topicName, unitOfWork);
+        questionService.updateTopicNameInQuestion(questionId, event.getPublisherAggregateId(), event.getTopicName(), unitOfWork);
         unitOfWorkService.commit(unitOfWork);
     }
 
-    public void removeTopicFromQuestionByEvent(Integer questionId, Integer topicId) {
+    @EventHandler
+    public void removeTopicFromQuestionByEvent(Integer questionId, DeleteTopicEvent event) {
         SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork("removeTopicFromQuestionByEvent");
-        questionService.removeTopicFromQuestion(questionId, topicId, unitOfWork);
+        questionService.removeTopicFromQuestion(questionId, event.getPublisherAggregateId(), unitOfWork);
         unitOfWorkService.commit(unitOfWork);
     }
 }
