@@ -7,7 +7,6 @@ import org.springframework.context.ApplicationContext
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.PropertySource
 import pt.ulisboa.tecnico.socialsoftware.ms.aggregate.AggregateIdGeneratorService
-import pt.ulisboa.tecnico.socialsoftware.ms.aggregate.EventApplicationService
 import pt.ulisboa.tecnico.socialsoftware.ms.impairment.ImpairmentService
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.MessagingObjectMapperProvider
 import org.springframework.beans.factory.ObjectProvider
@@ -75,11 +74,6 @@ class BeanConfigurationCausal {
     @Bean
     CentralizedVersionService centralizedVersionService() {
         return new CentralizedVersionService()
-    }
-
-    @Bean
-    EventApplicationService eventApplicationService() {
-        return new EventApplicationService()
     }
 
     @Bean

@@ -1,7 +1,6 @@
 package pt.ulisboa.tecnico.socialsoftware.ms.notification
 
 import org.springframework.scheduling.TaskScheduler
-import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor
 import pt.ulisboa.tecnico.socialsoftware.ms.SpockTest
 
 import java.time.Duration
@@ -91,7 +90,6 @@ class EventPollingSchedulerTest extends SpockTest {
         given:
         def pollingScheduler = Mock(EventPollingScheduler)
         def controller = new EnableDisableEventsController()
-        controller.@postProcessor = Mock(ScheduledAnnotationBeanPostProcessor)
         controller.@eventPollingScheduler = pollingScheduler
 
         when:

@@ -35,7 +35,7 @@ public class EventPoller {
         this.eventService = eventService;
     }
 
-    // Not @Transactional, like EventApplicationService: each handler opens its own unit of work.
+    // Not @Transactional: each handler opens its own unit of work, so events run concurrently.
     public void poll(Class<? extends Aggregate> consumerType, Class<? extends Event> eventType) {
         EventHandlerKey key = new EventHandlerKey(consumerType, eventType);
         EventHandlerMethod handler = registry.getHandler(key);

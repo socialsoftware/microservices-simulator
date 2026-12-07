@@ -10,7 +10,6 @@ import org.springframework.context.ApplicationContext
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.PropertySource
 import pt.ulisboa.tecnico.socialsoftware.ms.aggregate.AggregateIdGeneratorService
-import pt.ulisboa.tecnico.socialsoftware.ms.aggregate.EventApplicationService
 import pt.ulisboa.tecnico.socialsoftware.ms.impairment.ImpairmentService
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandDispatcher
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandHandlerDecorator
@@ -97,11 +96,6 @@ class BeanConfigurationSagas {
     @Bean
     CentralizedVersionService centralizedVersionService() {
         return new CentralizedVersionService()
-    }
-
-    @Bean
-    EventApplicationService eventApplicationService() {
-        return new EventApplicationService()
     }
 
     @Bean
