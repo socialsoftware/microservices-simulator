@@ -2,7 +2,6 @@ package pt.ulisboa.tecnico.socialsoftware.ms.messaging;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Component
@@ -22,7 +21,7 @@ public class CommandProcessor {
         this.decoratorProvider = decoratorProvider;
     }
 
-    @Transactional(isolation = Isolation.SERIALIZABLE)
+    @Transactional
     public Object process(Command command) {
         CommandHandlerDecorator decorator = decoratorProvider.getIfAvailable();
         if (decorator != null) {

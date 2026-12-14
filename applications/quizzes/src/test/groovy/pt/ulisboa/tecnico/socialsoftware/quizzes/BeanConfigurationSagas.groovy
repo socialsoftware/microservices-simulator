@@ -3,6 +3,7 @@ package pt.ulisboa.tecnico.socialsoftware.quizzes
 import com.fasterxml.jackson.databind.ObjectMapper
 import io.github.resilience4j.retry.RetryRegistry
 import org.mockito.Mockito
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.cloud.stream.function.StreamBridge
 import org.springframework.context.ApplicationContext
@@ -10,6 +11,9 @@ import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.PropertySource
 import pt.ulisboa.tecnico.socialsoftware.ms.aggregate.AggregateIdGeneratorService
 import pt.ulisboa.tecnico.socialsoftware.ms.impairment.ImpairmentService
+import pt.ulisboa.tecnico.socialsoftware.ms.impairment.CapacityManager
+import pt.ulisboa.tecnico.socialsoftware.ms.impairment.NetworkManager
+import pt.ulisboa.tecnico.socialsoftware.ms.impairment.ImpairmentHandler
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.MessagingObjectMapperProvider
 import org.springframework.beans.factory.ObjectProvider
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.CommandDispatcher
@@ -20,6 +24,7 @@ import pt.ulisboa.tecnico.socialsoftware.ms.messaging.local.LocalCommandGateway
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.local.LocalCommandService
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.stream.CommandResponseAggregator
 import pt.ulisboa.tecnico.socialsoftware.ms.messaging.stream.StreamCommandGateway
+import pt.ulisboa.tecnico.socialsoftware.ms.monitoring.ReportService
 import pt.ulisboa.tecnico.socialsoftware.ms.monitoring.TraceService
 import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventHandlerRegistry
 import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventPoller
@@ -241,8 +246,33 @@ class BeanConfigurationSagas {
         return new QuizService(unitOfWorkService, quizRepository)
     }
 
+    @Bean(name = "ImpairmentReportService")
+    ReportService impairmentReportService() {
+        return new ReportService(null)
+    }
+
+    @Bean(name = "CapacityReportService")
+    ReportService capacityReportService() {
+        return new ReportService(null)
+    }
+
     @Bean
-    ImpairmentService ImpairmentService() {
+    CapacityManager capacityManager() {
+        return new CapacityManager()
+    }
+    
+    @Bean
+    NetworkManager networkManager(@Qualifier("ImpairmentReportService") ReportService impairmentReportService) {
+        return new NetworkManager(impairmentReportService)
+    }
+
+    @Bean
+    ImpairmentHandler impairmentHandler() {
+        return new ImpairmentHandler()
+    }
+
+    @Bean
+    ImpairmentService impairmentService() {
         return new ImpairmentService()
     }
 
