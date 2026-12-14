@@ -16,9 +16,9 @@ Load these files before writing any code:
 
 1. **`docs/concepts/events.md`** — specifically:
    - § Event Classes, § Publishing Events, § EventSubscription (anchor field, `getSubscribedAggregateId()`, `getEventType()`)
-   - § EventHandler, § Polling — dispatch and `@Scheduled` polling
+   - § Handling Events (`@EventHandler`), including § Rules — the annotated handler method, what fails at startup, and what is not checked
    - § Canonical Wiring Snippet (and all subsections) — the per-file structure for this session
-   - § Canonical Wiring Snippet → EventProcessing class, § ByEvent sagaState guard — the contract: the saga-state skip, and the service-method signature the ByEvent method delegates to
+   - § Canonical Wiring Snippet → Handler method, § ByEvent sagaState guard — the contract: the saga-state skip, and the service-method signature the ByEvent method delegates to
    - § Cascade Invalidation Pattern — only if a deletion event causes `copy.remove()` on this aggregate
    - **R5** - `getEventSubscriptions()` lives in the downstream (consumer) aggregate only; a publisher
      never subscribes to its own events and never names a downstream aggregate type
@@ -33,7 +33,7 @@ Load these files before writing any code:
 
 3. **Domain files from session 2.{N}.a** — specifically:
    - `{Aggregate}.java`: field names of the cached snapshot fields that will be updated by events
-   - `Saga{Aggregate}.java`: the full class (needed by EventProcessing to load and mutate the aggregate)
+   - `Saga{Aggregate}.java`: the full class (needed by the ByEvent methods to load the aggregate and evaluate the saga-state guard)
 
 4. **For each event in the "Events subscribed" list**: read the source files of the aggregate that publishes it. Specifically:
    - The event class itself (`{src}events/{Event}Event.java`) — to know the payload fields
@@ -83,82 +83,58 @@ Soft-delete goes through copy-on-write here as everywhere else — `docs/concept
 
 Do **not** attempt to move this check into a `subscribesEvent()` override — see `docs/concepts/events.md` § EventSubscription.
 
-### `{Aggregate}EventHandling.java`
+### `@EventHandler` methods on `{Aggregate}Functionalities`
 
-Path: `{src}microservices/{aggregate}/notification/handling/{Aggregate}EventHandling.java`
+Path: `{src}microservices/{aggregate}/coordination/functionalities/{Aggregate}Functionalities.java`
+(created in session 2.{N}.b; this session appends to it)
 
-- Spring `@Component`
-- **Implements `EventHandling`** (`pt.ulisboa.tecnico.socialsoftware.ms.notification.EventHandling`) —
-  mandatory. `docs/concepts/events.md` § Polling owns the rule and says what a bean that omits it
-  loses; nothing fails to build, so this is not caught by the test suite.
-- One `@Scheduled(fixedDelay = 1000)` method per subscribed event type
-- Each method body is a single call:
-  `eventApplicationService.handleSubscribedEvent({Event}.class, {aggregate}EventHandler)` — every
-  method passes the **same** autowired handler bean. See `docs/concepts/events.md` § Polling.
+There is no handler, polling or processing class to write. The simulator registers each annotated
+method at startup and polls for its events. `docs/concepts/events.md` § Handling Events owns the
+mechanism and its rules.
 
-### `{Aggregate}EventHandler.java`
-
-Path: `{src}microservices/{aggregate}/notification/handling/handlers/{Aggregate}EventHandler.java`
-
-- Spring `@Component`
-- A **single concrete class** that extends `EventHandler` and dispatches all subscribed event types
-- Constructor: accepts `{Aggregate}Repository` (required by `EventHandler`) and `{Aggregate}EventProcessing`
-- `handleEvent(Integer subscriberAggregateId, Event event)`: dispatches via `instanceof` to the appropriate `process{Xxx}Event` call on `{Aggregate}EventProcessing`
-- Does NOT load the aggregate — that responsibility belongs to Functionalities
-
-> **Why single-class?** One `@Component` with an `instanceof` dispatch is simpler than a separate class per event type and requires only one bean in BeanConfig.
-
-The dispatch body has this shape — one branch per subscribed event type:
-
-```java
-if (event instanceof {EventNameA} e) {
-    {aggregate}EventProcessing.process{Xxx}Event(subscriberAggregateId, e);
-} else if (event instanceof {EventNameB} e) {
-    {aggregate}EventProcessing.process{Yyy}Event(subscriberAggregateId, e);
-}
-```
-
-### `{Aggregate}EventProcessing.java`
-
-Path: `{src}microservices/{aggregate}/coordination/eventProcessing/{Aggregate}EventProcessing.java`
-
-- Spring `@Service`
-- Injects `{Aggregate}Functionalities` via `@Autowired`
-- One `process{Xxx}Event(Integer aggregateId, {EventName} event)` method per subscribed event
-- Each method delegates entirely to Functionalities:
+- Annotate the class with **`@EventConsumer({Aggregate}.class)`**, naming the **base** aggregate type,
+  never `Saga{Aggregate}` (`events.md` § Rules says why).
+- One **`@EventHandler`** method per subscribed event type, with exactly the signature
+  `(Integer {aggregate}AggregateId, {EventName} event)`. The method unpacks the payload it needs from
+  the event, then follows the ByEvent pattern below:
 
 ```java
 @Service
-public class {Aggregate}EventProcessing {
+@EventConsumer({Aggregate}.class)
+public class {Aggregate}Functionalities {
 
-    @Autowired
-    private {Aggregate}Functionalities {aggregate}Functionalities;
-
-    public void process{Xxx}Event(Integer aggregateId, {EventName} event) {
-        {aggregate}Functionalities.{updateMethod}ByEvent(aggregateId, event.get{RelevantField}(),
-                event.getPublisherAggregateVersion());
+    @EventHandler
+    public void {updateMethod}ByEvent(Integer {aggregate}AggregateId, {EventName} event) {
+        Integer {publisher}AggregateId = event.get{Publisher}AggregateId();
+        {FieldType} {field} = event.get{RelevantField}();
+        Long {publisher}Version = event.getPublisherAggregateVersion();
+        // § ByEvent sagaState guard shape: own unit of work, load, guard, service call, commit
     }
 
     // Removal / invalidation events take no version — no cached row survives to stamp it
-    public void process{DeleteXxx}Event(Integer aggregateId, {DeleteEventName} event) {
-        {aggregate}Functionalities.removeFor{Publisher}ByEvent(aggregateId,
-                event.get{Publisher}AggregateId());
+    @EventHandler
+    public void removeFor{Publisher}ByEvent(Integer {aggregate}AggregateId, {DeleteEventName} event) {
+        Integer {publisher}AggregateId = event.get{Publisher}AggregateId();
+        // same shape, no version
     }
 }
 ```
 
-- Does NOT load, mutate, or persist the aggregate directly
-- The cached-field update and the UoW commit both happen inside the Functionalities update method
-- **Whether the call carries `event.getPublisherAggregateVersion()` is decided by one test:** does a
-  cached row survive the mutation? A cached-field update stamps the version and must pass it; a
-  removal or a whole-consumer invalidation has no surviving row and must not. The rule and its
-  rationale are owned by `docs/concepts/events.md` § "Advance the cached publisher version"
+- Import both annotations from `pt.ulisboa.tecnico.socialsoftware.ms.notification`.
+- A malformed signature, a missing `@EventConsumer` or two handlers for the same event type stop the
+  application at startup, so the T3 tests of this session fail before any of them runs.
+- A subscribed event type with no `@EventHandler` does **not** fail: the simulator logs a `WARN` and
+  skips it. Check that every event in the plan.md "Events subscribed" list has a handler.
+- **Whether the handler reads `event.getPublisherAggregateVersion()` is decided by one test:** does a
+  cached row survive the mutation? A cached-field update stamps the version and must pass it to the
+  service; a removal or a whole-consumer invalidation has no surviving row and must not. The rule and
+  its rationale are owned by `docs/concepts/events.md` § "Advance the cached publisher version"
 
-**P2 rule enforcement:** The invariant check happens inside the Functionalities update method, which loads the aggregate, applies the cached-field change and registers the new version changed — which invariant-checks it. If the invariant fails, `registerChanged` throws, the exception propagates and the event is not marked as processed (allowing retry or manual intervention).
+**P2 rule enforcement:** The invariant check happens inside the ByEvent method's service call, which loads the aggregate, applies the cached-field change and registers the new version changed — which invariant-checks it. If the invariant fails, `registerChanged` throws, the exception propagates and the event is not marked as processed (allowing retry or manual intervention).
 
 #### "ByEvent" methods in Functionalities — mandatory pattern
 
-For every event that mirrors an operation also exposed as a saga `Functionalities` method (e.g., `updateWarehouseName`, `archiveWarehouse`, `removeShipmentFromWarehouse`), add a separate `{operation}ByEvent` method to `{Aggregate}Functionalities`. The full pattern — method body, `sagaState != NOT_IN_SAGA` guard, where the guard goes (after load, not in the shared service method), and when it may be skipped — is documented in `docs/concepts/events.md` § ByEvent sagaState guard. Follow that section.
+For every subscribed event, including one that mirrors an operation also exposed as a saga `Functionalities` method (e.g., `updateWarehouseName`, `archiveWarehouse`, `removeShipmentFromWarehouse`), the `@EventHandler` method is a separate `{operation}ByEvent` method on `{Aggregate}Functionalities`. The full pattern — method body, `sagaState != NOT_IN_SAGA` guard, where the guard goes (after load, not in the shared service method), and when it may be skipped — is documented in `docs/concepts/events.md` § ByEvent sagaState guard. Follow that section.
 
 The `{operation}ByEvent` **Functionalities** method is always new — one per event, per `events.md` § ByEvent sagaState guard. The **service** method it delegates to is shared with the saga path: reuse the existing `{Aggregate}Service` mutate method whenever one already performs exactly this mutation. That method is a `@CommandHandler`, so the ByEvent method builds its command around its own unit of work and calls it directly — `{aggregate}Service.{op}(new {Op}Command(unitOfWork, ServiceMapping.{AGGREGATE}.getServiceName(), ...))` — not through `commandGateway`. Write a new service helper (copy-on-write mutation plus `registerChanged`, no saga) only when no existing service method does — typically when the event updates a cached field that no saga operation touches. Such a helper takes plain parameters plus the `UnitOfWork` and is **not** annotated `@CommandHandler`: no command reaches it, and the annotation on a method without a `Command` parameter stops the application at startup (`MISSING_COMMAND_FOR_COMMAND_HANDLER`; `docs/concepts/commands.md` § Handling Commands). Never move the `sagaState` guard into the shared service method; it belongs in the ByEvent method after the load, or saga steps calling the same service method are silently skipped.
 
@@ -220,11 +196,11 @@ Path: `{test}sagas/{aggregate}/{Aggregate}InterInvariantTest.groovy`
 
 - Extends `{AppClass}SpockTest`
 - **Two tests per subscribed event type:**
-  1. **Reflects event** — create the aggregate, publish the event for the cached/owned entity, call the polling method directly, assert the effect. Assert the new cached-field value against what the event payload specifies (from `plan.md`'s subscribed events table) — not by reading what `EventProcessing` does:
+  1. **Reflects event** — create the aggregate, publish the event for the cached/owned entity, poll with `eventPoller.poll({Aggregate}, {EventName})`, assert the effect. Assert the new cached-field value against what the event payload specifies (from `plan.md`'s subscribed events table) — not by reading what the `@EventHandler` method does:
      - **Field-update events** (e.g., `UpdateWarehouseNameEvent`): assert the cached field is updated on the aggregate
      - **Sub-entity removal events** (e.g., `DeleteLabelEvent`): assert the sub-entity is removed from the aggregate's collection
      - **Whole-consumer deletion events** (e.g., `DeleteShipmentEvent` / `DeleteWarehouseEvent` received by `ShipmentItem`): the consumer aggregate is marked `DELETED` — follow the deletion-event pattern in `testing.md` § T3 — Subscription (Inter-Invariant) Test.
-  2. **Ignores unrelated** — cache entity A on the aggregate, publish the same event for an unrelated entity B, call the polling method directly, assert entity A's cached data is unchanged. Follow `testing.md` § T3 for where to capture the original value.
+  2. **Ignores unrelated** — cache entity A on the aggregate, publish the same event for an unrelated entity B, poll with `eventPoller.poll({Aggregate}, {EventName})`, assert entity A's cached data is unchanged. Follow `testing.md` § T3 for where to capture the original value.
 - **Re-affirming payloads.** Some events carry a value the consumer is already guaranteed to hold,
   because a guard on the operation that cached the entity admits only that value (e.g. an
   `Activate{Entity}Event` carrying `active=true` reaching a consumer whose own P3 guard on the
@@ -239,8 +215,8 @@ Path: `{test}sagas/{aggregate}/{Aggregate}InterInvariantTest.groovy`
      the payload assertion as the statement of the spec, and add `versionAfter > versionBefore` on
      the cached publisher version, which is the assertion that fails if the handler never ran.
      Capture `versionBefore` after setup, per the Version numbers note below.
-  Never drop the "reflects event" test: it is the only evidence the polling method reached the
-  consumer at all.
+  Never drop the "reflects event" test: it is the only evidence the `@EventHandler` method reached
+  the consumer at all.
 - **Invariant-violation tests**: if processing the event causes `verifyInvariants()` to throw, assert the exception is raised with the correct error message and that the event is not marked as processed (event-processing outcome). This is an event-processing assertion — not a re-test of the P1 predicate itself (the predicate's violation cases belong in `{Aggregate}IntraInvariantTest.groovy`, T1 Aggregate tier).
 - Both the "reflects" and "ignores unrelated" tests are required for every subscribed event type
 - **Plus one stale-event ordering test for the aggregate as a whole** — not per event type. Publish
@@ -289,29 +265,11 @@ If event processing can violate any invariant not already covered, open `{src}mi
 
 ## Update BeanConfigurationSagas.groovy
 
-Open `{bean-config}` and add three new `@Bean` methods:
-
-```groovy
-@Bean
-{Aggregate}EventHandling {aggregate}EventHandling() {
-    return new {Aggregate}EventHandling()
-}
-
-@Bean
-{Aggregate}EventHandler {aggregate}EventHandler({Aggregate}Repository {aggregate}Repository,
-                                                {Aggregate}EventProcessing {aggregate}EventProcessing) {
-    return new {Aggregate}EventHandler({aggregate}Repository, {aggregate}EventProcessing)
-}
-
-@Bean
-{Aggregate}EventProcessing {aggregate}EventProcessing() {
-    return new {Aggregate}EventProcessing()
-}
-```
-
-> **Note:** `{Aggregate}EventHandler` takes the repository (required by `EventHandler` in the simulator core) **and** `{Aggregate}EventProcessing`, matching the constructor described above. The `{Aggregate}Repository` bean is provided automatically by `@DataJpaTest` auto-configuration in tests.
-
-Add the corresponding `import` statements. Place new beans after the write/read functionality beans for this aggregate.
+**Add nothing per aggregate.** The `{Aggregate}Functionalities` bean registered in session 2.{N}.b
+is scanned for `@EventHandler` methods like any other `@Service` bean. The three polling beans
+(`EventHandlerRegistry`, `SubscriberAggregateReader`, `EventPoller`) are declared once, by the
+`/boot-strap` scaffold. Open `{bean-config}` and confirm they are there; if one is missing, add it as
+shown in `docs/concepts/events.md` § Wiring in test configurations.
 
 ---
 
