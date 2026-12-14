@@ -14,7 +14,7 @@ mvn install
 | Package | Key Classes | Purpose |
 |---------|------------|---------|
 | `ms.domain.aggregate` | `Aggregate`, `AggregateDto`, `AggregateRepository`, `AggregateIdGeneratorService` | Base aggregate lifecycle |
-| `ms.domain.event` | `Event`, `EventSubscription`, `EventHandler`, `EventApplicationService`, `EventService` | Domain event publication and subscription |
+| `ms.aggregate`, `ms.notification` | `Event`, `EventSubscription` (in `ms.aggregate`); `EventService`, `@EventHandler`, `@EventConsumer`, `EventHandlerRegistry`, `EventPoller`, `EventPollingScheduler` | Domain event publication, subscription and polling |
 | `ms.domain.version` | `VersionService`, `IVersionService` | Global monotonic version counter |
 | `ms.coordination.workflow` | `WorkflowFunctionality`, `Workflow`, `Step`, `FlowStep`, `AsyncStep` | Workflow DAG engine |
 | `ms.coordination.workflow.command` | `Command`, `CommandGateway`, `CommandResponse`, `@CommandHandler`, `CommandHandlerRegistry`, `CommandDispatcher`, `CommandProcessor` | Command routing |
@@ -35,6 +35,7 @@ mvn install
 | TCC support | Implement `CausalAggregate`; add `getMutableFields()`, `getIntentions()`, `mergeFields()` |
 | New workflow | Extend `WorkflowFunctionality`; build a `SagaWorkflow` or `CausalWorkflow` |
 | New command | Extend `Command`; annotate the handling `*Service` method with `@CommandHandler` |
+| New event reaction | Annotate the consumer's `*Functionalities` class with `@EventConsumer` and its `ByEvent` method with `@EventHandler` |
 
 ## Concepts
 

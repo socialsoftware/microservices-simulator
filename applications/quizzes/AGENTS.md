@@ -46,7 +46,7 @@ For **manual/human reference** — e.g. a developer reading code to understand a
 | Aggregate with inter-invariants | `microservices/execution/` |
 | Multi-step saga with forbidden states | `microservices/tournament/coordination/sagas/AddParticipantFunctionalitySagas.java` |
 | TCC merge with mutable fields | `microservices/execution/aggregate/causal/CausalExecution.java` |
-| Event polling + EventProcessing chain | `microservices/execution/events/` |
+| `@EventHandler` methods (sagas and TCC) | `microservices/tournament/coordination/functionalities/TournamentFunctionalities.java` |
 
 > **The automated implementation harness must NOT read files under `applications/quizzes/` during aggregate implementation.** See `implement-aggregate/SKILL.md` §"Anti-Pattern: Do Not Consult the Reference App" — consulting this app during automated implementation risks reproducing its bugs. The table above is for human reference only.
 ---

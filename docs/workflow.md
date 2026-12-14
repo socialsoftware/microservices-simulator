@@ -43,13 +43,10 @@ applications/{app-name}/
     │           │       ├── repositories/
     │           │       └── states/
     │           ├── coordination/
-    │           │   ├── eventProcessing/
     │           │   ├── functionalities/
     │           │   ├── sagas/
     │           │   └── webapi/
     │           ├── notification/
-    │           │   ├── handling/
-    │           │   │   └── handlers/
     │           │   └── subscribe/
     │           └── service/
     └── test/groovy/pt/ulisboa/tecnico/socialsoftware/
@@ -76,9 +73,6 @@ applications/{app-name}/
 | Write functionality | `{Operation}FunctionalitySagas.java` | `AddShipmentItemFunctionalitySagas.java` |
 | Read functionality | `{Query}FunctionalitySagas.java` | `GetOpenShipmentsFunctionalitySagas.java` |
 | Event subscription | `{Aggregate}Subscribes{Event}.java` | `ShipmentSubscribesUpdateWarehouseName.java` |
-| Event handling | `{Aggregate}EventHandling.java` | `ShipmentEventHandling.java` |
-| Event handler | `{Aggregate}EventHandler.java` | `ShipmentEventHandler.java` |
-| Event processing | `{Aggregate}EventProcessing.java` | `ShipmentEventProcessing.java` |
 
 ### Test naming
 
@@ -217,7 +211,7 @@ only:
 | 2.N.a | Domain Layer | [`session-a.md`](../.claude/skills/implement-aggregate/session-a.md) | `Sagas{Aggregate}Factory`, `{Aggregate}CustomRepositorySagas` |
 | 2.N.b | Read Functionalities | [`session-b.md`](../.claude/skills/implement-aggregate/session-b.md) | `{Aggregate}Service`, `{Aggregate}Functionalities` |
 | 2.N.c | Write Functionalities | [`session-c.md`](../.claude/skills/implement-aggregate/session-c.md) | none — the three beans are registered in 2.N.b; `{Op}FunctionalitySagas` are per-request objects, not Spring beans |
-| 2.N.d | Event Wiring *(only if aggregate has subscribed events)* | [`session-d.md`](../.claude/skills/implement-aggregate/session-d.md) | `{Aggregate}EventHandling`, `{Aggregate}EventHandler`, `{Aggregate}EventProcessing` |
+| 2.N.d | Event Wiring *(only if aggregate has subscribed events)* | [`session-d.md`](../.claude/skills/implement-aggregate/session-d.md) | none — the `@EventHandler` methods go on `{Aggregate}Functionalities`, registered in 2.N.b |
 
 ### Slices
 

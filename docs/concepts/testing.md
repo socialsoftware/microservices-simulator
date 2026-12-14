@@ -18,7 +18,7 @@ orchestration (T4).
 |------|------|-----------|-------|-------------------|
 | **T1** | Aggregate | `<Aggregate>IntraInvariantTest` | Intra-invariants (P1): creation happy-path, one violation per non-`final` P1 rule (EP), boundary on/off-points (BVA). Direct construction + `verifyInvariants()`. | yes |
 | **T2** | Service | `<Aggregate>ServiceTest` — **one class per aggregate**, all service methods | Service contract: change persisted to DB (read back via a **fresh** UnitOfWork), uniqueness / composite-key guards, not-found paths (Path A `SimulatorException` / Path B `<App>Exception`), P3 numeric-guard boundaries. Invoke the `*Service` bean directly with its `<Op>Command` (which carries the `UnitOfWork`) — no saga workflow. **Also owns event-publication assertions**: per published event type, one payload-asserting case + one negative "does not publish" case. | yes |
-| **T3** | Subscription (Inter-Invariant) | `<Consumer>InterInvariantTest` — only for aggregates with subscribed events | Consumer side: event received → cached state updated; unrelated event → state unchanged; deletion event → consumer deleted. Trigger publication via a functionality, poll via the consumer's event-handling bean, assert on consumer state. Must not re-assert event-store contents — T2 owns that. | mostly |
+| **T3** | Subscription (Inter-Invariant) | `<Consumer>InterInvariantTest` — only for aggregates with subscribed events | Consumer side: event received → cached state updated; unrelated event → state unchanged; deletion event → consumer deleted. Trigger publication via a functionality, poll via `eventPoller.poll(<Consumer>, <Xxx>Event)`, assert on consumer state. Must not re-assert event-store contents — T2 owns that. | mostly |
 | **T4** | Functionality | `<FunctionalityName>Test` + `<FunctionalityName>CompensationTest` | Orchestration: saga state-machine traversal (`NOT_IN_SAGA → IN_{OP} → NOT_IN_SAGA`), semantic-lock acquisition per lock step, P3 guard violations raised **through the saga path**, compensation on mid-saga failure. | no (sagas-specific) |
 
 All test classes share the same skeleton, elided from the templates below:
@@ -191,7 +191,7 @@ Two neighbouring shapes are governed elsewhere and need no truncation:
 Before writing any test, locate the **`plan.md` aggregate section** for the target aggregate. Its
 happy-path postconditions, events-published list, subscribed-events table, and P1/P3 rule list
 *are* the spec — assertions must trace to them, never to the implementation just written (not the
-service body, not the `EventProcessing` class). Write a 1-line `// Spec:` comment at the top of
+service body, not the `@EventHandler` method). Write a 1-line `// Spec:` comment at the top of
 each test naming the plan.md section and rule, e.g.
 `// Spec: plan.md § 5. Shipment - UpdateShipmentNotes; rule SHIPMENT_NOTES_REQUIRED`.
 The section reference is the `### {N}. {Aggregate}` heading `classify-and-plan` § Step 8 emits - plan.md
@@ -393,9 +393,10 @@ Two distinct not-found paths throw different exception types — **read the serv
 ## T3 — Subscription (Inter-Invariant) Test
 
 `<Consumer>InterInvariantTest` covers the consumer side: event received → cached state updated;
-unrelated event → state unchanged; deletion event → consumer deleted. `@Scheduled` does **not**
-run in `@DataJpaTest` — call the polling method directly:
-`<consumer>EventHandling.handle<Xxx>Events()`. These tests trigger publication via a functionality
+unrelated event → state unchanged; deletion event → consumer deleted. Nothing polls on its own in
+tests — poll explicitly with `eventPoller.poll(<Consumer>, <Xxx>Event)`, which runs the consumer's
+`@EventHandler` for that event once, synchronously
+([`events.md` § Wiring in test configurations](events.md#wiring-in-test-configurations)). These tests trigger publication via a functionality
 but must not re-assert event-store contents (T2 owns that). If the consumer DTO does not expose a
 cached sub-entity field, load the aggregate with the `loadForCheck(aggregateId, type)` helper the
 scaffolded `<AppName>SpockTest` ships and assert on `agg.<subEntity>.<cachedField>`:
@@ -420,7 +421,7 @@ exception-capture scope, which a `then:`-placed load would sit outside of), then
 class <Consumer>InterInvariantTest extends <AppName>SpockTest {
 
     @Autowired
-    <Consumer>EventHandling <consumer>EventHandling
+    EventPoller eventPoller
 
     def "<consumer> <action> on <Xxx>Event"() {
         // <action> is a concrete verb: updates, removes, deletes self, anonymizes, invalidates self
@@ -430,7 +431,7 @@ class <Consumer>InterInvariantTest extends <AppName>SpockTest {
         when: '<publisher> triggers the event'
         <publisher>Functionalities.<triggeringOp>(/* args */)
         and: 'consumer polls for the event'
-        <consumer>EventHandling.handle<Xxx>Events()
+        eventPoller.poll(<Consumer>, <Xxx>Event)
         then: 'consumer cached field is updated'
         <consumer>Service.get<Consumer>ById(new Get<Consumer>ByIdCommand(
                 unitOfWorkService.createUnitOfWork("check"),
@@ -450,7 +451,7 @@ class <Consumer>InterInvariantTest extends <AppName>SpockTest {
         <publisher>Functionalities.<triggeringOp>(publisher.aggregateId, <staleValue>)
         <publisher>Functionalities.<triggeringOp>(publisher.aggregateId, <newValue>)
         and: 'the consumer drains both pending events in one poll'
-        <consumer>EventHandling.handle<Xxx>Events()
+        eventPoller.poll(<Consumer>, <Xxx>Event)
         then: 'the newer payload survives the older event that trails it'
         <consumer>Service.get<Consumer>ById(new Get<Consumer>ByIdCommand(
                 unitOfWorkService.createUnitOfWork("check"),
@@ -464,7 +465,7 @@ class <Consumer>InterInvariantTest extends <AppName>SpockTest {
         when: '<publisher> is deleted'
         <publisher>Functionalities.delete<Publisher>(publisher.aggregateId)
         and: 'consumer polls for the deletion event'
-        <consumer>EventHandling.handle<Xxx>Events()
+        eventPoller.poll(<Consumer>, <Xxx>Event)
         and: 'attempt to load the now-deleted consumer aggregate'
         unitOfWorkService.aggregateLoadAndRegisterRead(
                 consumer.aggregateId, unitOfWorkService.createUnitOfWork("check"))

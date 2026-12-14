@@ -14,7 +14,7 @@ Human domain experts define the rules in the domain model template (`{App}-domai
 |-----------|---------|----------------|-------------|
 | Single-aggregate state rule (§3.1) | P1 | `verifyInvariants()` in aggregate | Strong |
 | Synchronous service-level check (own-table uniqueness OR saga-assembled DTO validation) | P3 | service guard in `*Service.java` | Strong |
-| Cache state from another aggregate (no blocking) | P2 | `getEventSubscriptions()` + event handler chain | Eventual |
+| Cache state from another aggregate (no blocking) | P2 | `getEventSubscriptions()` + `@EventHandler` method | Eventual |
 
 ### Saga-Structural Guarantees (no P1–P3 enforcement code)
 
@@ -329,8 +329,7 @@ That fragment is here to make the direction concrete at classification time, not
 `AggregateState.ACTIVE` guard and the one-helper-per-inter-invariant decomposition.
 
 **Implementation:** [`events.md`](events.md) § Canonical Wiring Snippet owns the P2 wiring end to
-end — subscription class, single-dispatcher handler, polling bean, EventProcessing and the ByEvent
-method. Do not reproduce or vary it here.
+end — subscription class and the `@EventHandler` ByEvent method. Do not reproduce or vary it here.
 
 ---
 

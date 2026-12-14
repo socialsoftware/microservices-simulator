@@ -83,73 +83,160 @@ Matching is performed by the infrastructure: `EventService.getSubscribedEvents` 
 Since `EventRepository.findUnprocessedEvents` keeps events with `publisherAggregateVersion > subscribedVersion`, a consumer seeded from a DTO stays eligible for every event the publisher emitted up to and including the commit that produced that DTO. **This backlog is expected behaviour, not a defect to work around.** Consequences to design for:
 
 - **The consumer's first poll drains the backlog**, not just the event under consideration. Handlers must therefore be idempotent under re-application of a payload already folded in.
-- **A stale payload can overwrite a fresher cached value, inside a single poll.** `EventRepository.findUnprocessedEvents` orders the batch `timestamp DESC` and `EventApplicationService` hands the whole batch to the handler in that order, so the newest event is applied first and an older one reaches the consumer immediately afterwards. Advancing the cached publisher version (below) does not prevent this on its own — the ByEvent mutation must also **reject** an event that does not advance that version (§ "Reject an event that does not advance the cached version").
-- **T3 subscription tests must drain the backlog in `given:`**, before capturing the `versionBefore` the "reflects event" assertion compares against. Call the polling method once at the end of setup — where a fixture helper creates the publisher in several commits, give that drain its own named private helper so the reason survives. Without the drain, the fixture's own event moves the cached version before the test fires anything, and the assertion cannot tell the two apart.
+- **A stale payload can overwrite a fresher cached value, inside a single poll.** `EventRepository.findUnprocessedEvents` orders the batch `timestamp DESC` and `EventPoller` hands the whole batch to the handler in that order, so the newest event is applied first and an older one reaches the consumer immediately afterwards. Advancing the cached publisher version (below) does not prevent this on its own — the ByEvent mutation must also **reject** an event that does not advance that version (§ "Reject an event that does not advance the cached version").
+- **T3 subscription tests must drain the backlog in `given:`**, before capturing the `versionBefore` the "reflects event" assertion compares against. Call `eventPoller.poll({Consumer}, {EventName})` once at the end of setup — where a fixture helper creates the publisher in several commits, give that drain its own named private helper so the reason survives. Without the drain, the fixture's own event moves the cached version before the test fires anything, and the assertion cannot tell the two apart.
 
-## EventHandler
+## Handling Events (`@EventHandler`)
 
-Located in `microservices/<aggregate>/notification/handling/handlers/`.
+An event is handled by a **`{Consumer}Functionalities` method annotated with `@EventHandler`** that
+takes the consumer's aggregate id and the event. The class names its consumer aggregate type once,
+with `@EventConsumer`. There is no handler, polling or processing class per aggregate. The annotation
+itself marks the method as the destination, and the simulator polls for it through the `EventPoller`
+class.
 
-Use **one concrete `{Consumer}EventHandler` class** per consumer aggregate. It extends `EventHandler` from the simulator core and dispatches all subscribed event types via `instanceof`, delegating to `{Consumer}EventProcessing`. Do **not** create a separate handler subclass per event type.
+The handler is the consumer's `{operation}ByEvent` method: it unpacks the event, opens its own unit of
+work, and calls the service directly, never through `commandGateway`. See
+[§ ByEvent sagaState guard](#byevent-sagastate-guard).
 
 ```java
-@Component
-public class ShipmentEventHandler extends EventHandler {
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventConsumer;
+import pt.ulisboa.tecnico.socialsoftware.ms.notification.EventHandler;
 
-    private final ShipmentEventProcessing shipmentEventProcessing;
+@Service
+@EventConsumer(Shipment.class)
+public class ShipmentFunctionalities {
 
-    public ShipmentEventHandler(ShipmentRepository repository,
-                                ShipmentEventProcessing shipmentEventProcessing) {
-        super(repository);
-        this.shipmentEventProcessing = shipmentEventProcessing;
-    }
-
-    @Override
-    public void handleEvent(Integer subscriberAggregateId, Event event) {
-        if (event instanceof DeleteWarehouseEvent e) {
-            shipmentEventProcessing.processDeleteWarehouseEvent(subscriberAggregateId, e);
-        } else if (event instanceof UpdateWarehouseNameEvent e) {
-            shipmentEventProcessing.processUpdateWarehouseNameEvent(subscriberAggregateId, e);
-        } else if (event instanceof ArchiveWarehouseEvent e) {
-            shipmentEventProcessing.processArchiveWarehouseEvent(subscriberAggregateId, e);
+    @EventHandler
+    public void updateWarehouseNameByEvent(Integer shipmentAggregateId, UpdateWarehouseNameEvent event) {
+        Integer warehouseAggregateId = event.getWarehouseAggregateId();
+        String warehouseName = event.getUpdatedName();
+        Long warehouseVersion = event.getPublisherAggregateVersion();
+        SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork();
+        Shipment shipment = (Shipment) unitOfWorkService.aggregateLoadAndRegisterRead(shipmentAggregateId, unitOfWork);
+        if (!GenericSagaState.NOT_IN_SAGA.equals(((SagaAggregate) shipment).getSagaState())) {
+            return;
         }
+        shipmentService.updateWarehouseName(shipmentAggregateId, warehouseAggregateId, warehouseName,
+                warehouseVersion, unitOfWork);
+        unitOfWorkService.commit(unitOfWork);
+    }
+
+    @EventHandler
+    public void removeForDeletedWarehouseByEvent(Integer shipmentAggregateId, DeleteWarehouseEvent event) {
+        // same shape; a removal takes no version (§ "Advance the cached publisher version")
     }
 }
 ```
 
-The handler does **not** load or mutate the aggregate — that happens inside `{Consumer}Functionalities` ByEvent methods.
+The first parameter is the id of the consumer aggregate whose subscription matched; the second is
+the event.
 
-## Polling
+### Rules
 
-Located in `microservices/<aggregate>/notification/handling/<Aggregate>EventHandling.java`.
+The framework checks the first five at startup and refuses to boot if any is broken. The others
+are not checked as such. Break one and the failure appears at run time, or not at all.
 
-Each event type gets one `@Scheduled` method. All methods pass the **same** `{Consumer}EventHandler` bean instance:
+| Rule | If broken |
+|------|-----------|
+| A class with `@EventHandler` methods is annotated **`@EventConsumer({Consumer}.class)`**. | Startup fails: `MISSING_EVENT_CONSUMER_FOR_EVENT_HANDLER`, naming the class. |
+| `{Consumer}` is an **`@Entity` aggregate type**, not `Aggregate` itself. Name the base type (`Shipment`): it covers the rows of every consistency profile (`SagaShipment`, `CausalShipment`). | Startup fails: `INVALID_EVENT_CONSUMER`, naming the type. |
+| An `@EventHandler` method has **exactly two parameters, `(Integer consumerAggregateId, XxxEvent event)`**, where `XxxEvent` is a concrete `Event` subclass. Events are polled by their exact type, so a handler of an abstract type would never run. | Startup fails: `INVALID_EVENT_HANDLER_SIGNATURE`, naming the method. |
+| **One handler per (consumer type, event type)** in a deployable. A handler inherited from a superclass, or overridden in a subclass, counts once: only the most specific declaration is registered. | Startup fails: `DUPLICATE_EVENT_HANDLER`, naming the pair. |
+| A `Functionalities` bean behind a **JDK proxy** declares its `@EventHandler` methods **on the proxied interface**, as for `@CommandHandler` ([`commands.md` § Rules](commands.md#rules)). | Startup fails: `EVENT_HANDLER_NOT_INVOCABLE`, naming the method. |
+| `{Consumer}` is an entity of the **deployable's own persistence unit**. | Every poll fails: `EVENT_CONSUMER_NOT_MANAGED`, naming the type. The failure is logged and the task keeps running. |
+| Every event type the consumer **subscribes to** in `getEventSubscriptions()` has a handler. | One `WARN` per (consumer type, event type), the first time a poll meets such a subscription; those subscriptions are skipped. |
+| The annotations are on a **`@Service` bean**. Only `@Service` beans are scanned. | The annotations are silently ignored; the consumer's events are never handled. |
+| **One consumer type per aggregate hierarchy** for a given event: `Shipment`, never also `SagaShipment`. The consumer's rows are read polymorphically, so both would read the same rows. | Each event is handled twice per consumer aggregate. |
+| Event class **simple names are unique** in the application. Subscriptions name the event type by its simple name. | Two event classes with the same simple name match each other's subscriptions. |
 
-```java
-@Component
-public class ShipmentEventHandling implements EventHandling {
+**Do not call an `@EventHandler` method from another method.** Its parameter is an event, so reusing
+it means constructing one. Move the shared logic into the service method that both call.
 
-    @Autowired
-    private EventApplicationService eventApplicationService;
+Calls from tests go through `EventPoller` instead. See [§ Wiring in test configurations](#wiring-in-test-configurations).
 
-    @Autowired
-    private ShipmentEventHandler shipmentEventHandler;
+### How an event reaches its handler
 
-    @Scheduled(fixedDelay = 1000)
-    public void handleDeleteWarehouseEvents() {
-        eventApplicationService.handleSubscribedEvent(DeleteWarehouseEvent.class, shipmentEventHandler);
-    }
+```
+unitOfWorkService.registerEvent(event, uow)       ← publisher's service; saved on commit
+  ...
+EventPollingScheduler                              ← one task per (consumer type, event type), every 1000 ms
+  └─ EventPoller.poll(consumerType, eventType)
+       ├─ SubscriberAggregateReader                ← consumer ids, then each one's subscriptions
+       ├─ EventService.getSubscribedEvents(sub)    ← new events matching one subscription
+       └─ @EventHandler method                     ← once per (consumer aggregate, event)
+```
 
-    @Scheduled(fixedDelay = 1000)
-    public void handleUpdateWarehouseNameEvents() {
-        eventApplicationService.handleSubscribedEvent(UpdateWarehouseNameEvent.class, shipmentEventHandler);
-    }
+Two keys, at two levels:
+
+- **Which consumer aggregates** — the subscriptions. `SubscriberAggregateReader` reads the ids of
+  every aggregate of the consumer type, then `getEventSubscriptions()` from the latest `ACTIVE`
+  version of each. An aggregate with no active version subscribes to nothing. Subscriptions of other
+  event types are skipped, and `EventService` returns the events that match the rest
+  ([§ EventSubscription](#eventsubscription)).
+- **Which method** — the (consumer type, event type) pair. At startup, `EventHandlerRegistry` scans
+  every `@Service` bean, indexes each `@EventHandler` method by its class's `@EventConsumer` and its
+  event parameter's type, and enforces the rules above. `EventPoller` looks the pair up in that index
+  and invokes the method through the bean's proxy. A handler's own exception propagates unwrapped.
+
+`EventPollingScheduler` schedules one task per registered pair on Spring's `TaskScheduler`, each with a
+fixed delay of 1000 ms. A failing poll is logged and its task keeps running, as with
+Spring's `@Scheduled`. `/scheduler/stop` cancels every task and `/scheduler/start` schedules them
+again; both are idempotent.
+
+### Wiring in test configurations
+
+The three polling beans must be declared once per test bean configuration
+(`BeanConfigurationSagas`, and `BeanConfigurationCausal` where it exists). Nothing per aggregate:
+
+```groovy
+@Bean
+EventHandlerRegistry eventHandlerRegistry(ApplicationContext applicationContext) {
+    return new EventHandlerRegistry(applicationContext)
+}
+
+@Bean
+SubscriberAggregateReader subscriberAggregateReader() {
+    return new SubscriberAggregateReader()
+}
+
+@Bean
+EventPoller eventPoller(EventHandlerRegistry eventHandlerRegistry,
+                        SubscriberAggregateReader subscriberAggregateReader, EventService eventService) {
+    return new EventPoller(eventHandlerRegistry, subscriberAggregateReader, eventService)
 }
 ```
 
-**`implements EventHandling` is mandatory**, from `ms.notification.EventHandling` — a marker interface with no methods. `EnableDisableEventsController` autowires `List<EventHandling>` and runs every element through `ScheduledAnnotationBeanPostProcessor` to start and stop the scheduled polling. A polling bean that omits it compiles, runs and passes every test, and is simply invisible to `/scheduler/start` and `/scheduler/stop`: its `@Scheduled` loop cannot be paused.
+The `Functionalities` beans already declared for the tests are scanned like any other `@Service`
+bean. `EventPollingScheduler` is **not** declared, so nothing polls on its own. A test polls
+explicitly, and the call is synchronous and runs exactly one handler:
 
-The `@Scheduled` annotation does **not** run in `@DataJpaTest` — call the method manually in tests.
+```groovy
+eventPoller.poll(Shipment, UpdateWarehouseNameEvent)
+```
+
+See [`testing.md`](testing.md) § T3.
+
+### Why handlers are annotated methods
+
+Up to simulator 3.2.0, each consumer aggregate had three classes. A `{Consumer}EventHandling` bean had
+one `@Scheduled` method per event type, and each asked `EventApplicationService` to deliver that type's
+events to a `{Consumer}EventHandler`, a subclass of `ms.aggregate.EventHandler` (removed in 3.3.0; the name now belongs to the annotation).
+Its `instanceof` chain had one arm per event, and each arm only forwarded the event to a
+`{Consumer}EventProcessing` method, which unpacked it into a call to the `ByEvent` method. Each class
+also needed a `@Bean` in every test configuration, and the polling bean had to implement the
+`EventHandling` marker interface. Omitting it compiled, ran and passed every test, and left the bean
+invisible to `/scheduler/stop`.
+
+Since 3.3.0 the `ByEvent` method is the handler and the (consumer type, event type) pair is the key:
+
+| To add | Before (3.2.0) | Now (3.3.0) |
+|--------|----------------|-------------|
+| An event reaction | `@Scheduled` method, `instanceof` arm, `EventProcessing` method, `ByEvent` method | annotated `ByEvent` method |
+| A consumer aggregate | three classes, plus three `@Bean`s per test configuration | `@EventConsumer` on its `Functionalities` |
+| A wiring mistake | a missing arm or marker found by a test, or not at all | malformed or duplicate handlers found at startup; a subscription with no handler logged |
+
+The old `instanceof` chain silently dropped any event it had no arm for. The poller now warns about
+it once per (consumer type, event type).
 
 ## Naming Conventions
 
@@ -157,9 +244,7 @@ The `@Scheduled` annotation does **not** run in `@DataJpaTest` — call the meth
 |-------|---------|---------|
 | Event class | `XxxEvent` | `CreateShipmentEvent` |
 | Subscription | `ConsumerSubscribesXxx` | `ShipmentSubscribesUpdateWarehouse` |
-| Handler | `{Consumer}EventHandler` (single dispatcher) | `ShipmentEventHandler` |
-| Polling bean | `<Consumer>EventHandling` | `ShipmentEventHandling` |
-| Processing | `<Consumer>EventProcessing` | `ShipmentEventProcessing` |
+| Handler method | `{operation}ByEvent`, on `{Consumer}Functionalities` | `updateWarehouseNameByEvent` |
 
 ## Canonical Wiring Snippet
 
@@ -196,72 +281,34 @@ public class <Consumer>Subscribes<Xxx> extends EventSubscription {
 
 `subscribedAggregateId` (from the `super(...)` call) must match `publisherAggregateId` used in the event constructor. Do not override `subscribesEvent()` to filter — use the service-layer ByEvent method, per § EventSubscription.
 
-### Handler (single dispatcher)
+### Handler method
 
-One `{Consumer}EventHandler` bean per consumer aggregate — **not** one subclass per event type:
-
-```java
-@Component
-public class {Consumer}EventHandler extends EventHandler {
-
-    private final {Consumer}EventProcessing {consumer}EventProcessing;
-
-    public {Consumer}EventHandler({Consumer}Repository repository,
-                                  {Consumer}EventProcessing {consumer}EventProcessing) {
-        super(repository);
-        this.{consumer}EventProcessing = {consumer}EventProcessing;
-    }
-
-    @Override
-    public void handleEvent(Integer subscriberAggregateId, Event event) {
-        if (event instanceof <EventName> e) {
-            {consumer}EventProcessing.process<Xxx>Event(subscriberAggregateId, e);
-        }
-        // additional instanceof branches for each subscribed event type
-    }
-}
-```
-
-### Polling method
-
-Each `@Scheduled` method passes the shared handler bean:
-
-```java
-@Scheduled(fixedDelay = 1000)
-public void handle<Xxx>Events() {
-    eventApplicationService.handleSubscribedEvent(<EventName>.class, {consumer}EventHandler);
-}
-```
-
-### EventProcessing class
-
-`EventProcessing` is the bridge between the event handler and the update functionality. It receives the raw event from the handler and delegates to a `*Functionalities` method that performs the actual aggregate update.
+One `@EventHandler` method per subscribed event type, on the consumer's `{Consumer}Functionalities`
+(§ Handling Events):
 
 ```java
 @Service
-public class <Consumer>EventProcessing {
+@EventConsumer({Consumer}.class)
+public class {Consumer}Functionalities {
 
-    @Autowired
-    private <Consumer>Functionalities <consumer>Functionalities;
-
-    public void process<Xxx>Event(Integer aggregateId, <EventName> event) {
-        <consumer>Functionalities.<operation>ByEvent(aggregateId, event.get<RelevantField>(),
-                event.getPublisherAggregateVersion());
+    @EventHandler
+    public void {operation}ByEvent(Integer aggregateId, <EventName> event) {
+        // unpack, then the § ByEvent sagaState guard shape
     }
 
     // Removal / invalidation events take no version — the cached row does not survive
     // the mutation, so there is nothing to stamp. See § "Advance the cached publisher version".
-    public void process<DeleteXxx>Event(Integer aggregateId, <DeleteEventName> event) {
-        <consumer>Functionalities.removeFor<Publisher>ByEvent(aggregateId,
-                event.get<Publisher>AggregateId());
+    @EventHandler
+    public void removeFor<Publisher>ByEvent(Integer aggregateId, <DeleteEventName> event) {
+        // unpack event.get<Publisher>AggregateId(), then the same guard shape
     }
 }
 ```
 
 The `ByEvent` suffix is **mandatory** — see § ByEvent sagaState guard below. Calling the saga
-`Functionalities` method here instead creates a circular saga loop.
+`Functionalities` method from a handler instead creates a circular saga loop.
 
-`aggregateId` is the consumer aggregate's ID (passed down from the handler). The `<Consumer>Functionalities` update method opens its own UoW, loads the consumer aggregate, checks `sagaState != NOT_IN_SAGA` (skipping the update if the aggregate is mid-saga to avoid conflicting with its in-progress state), calls the service method that applies the cached-field update and registers the new version changed — which invariant-checks it — and commits.
+`aggregateId` is the consumer aggregate's ID (the aggregate whose subscription matched). The handler unpacks the event, opens its own UoW, loads the consumer aggregate, checks `sagaState != NOT_IN_SAGA` (skipping the update if the aggregate is mid-saga to avoid conflicting with its in-progress state), calls the service method that applies the cached-field update and registers the new version changed — which invariant-checks it — and commits.
 
 ---
 
@@ -270,7 +317,10 @@ The `ByEvent` suffix is **mandatory** — see § ByEvent sagaState guard below. 
 For every event that mirrors an operation also exposed as a saga `Functionalities` method (e.g., `updateWarehouseName`, `removeShipmentFromWarehouse`), add a separate `{operation}ByEvent` method to `<Consumer>Functionalities`. It opens its own `UnitOfWork`, loads the aggregate to evaluate the guard, delegates the cached-field change to the service, and commits — **without starting a new saga**.
 
 ```java
-public void {operation}ByEvent(Integer aggregateId, {FieldType} {field}, Long {publisher}Version) {
+@EventHandler
+public void {operation}ByEvent(Integer aggregateId, <EventName> event) {
+    {FieldType} {field} = event.get{Field}();
+    Long {publisher}Version = event.getPublisherAggregateVersion();
     SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork();
     {Consumer} aggregate = ({Consumer}) unitOfWorkService.aggregateLoadAndRegisterRead(aggregateId, unitOfWork);
     if (!GenericSagaState.NOT_IN_SAGA.equals(((SagaAggregate) aggregate).getSagaState())) {
@@ -281,7 +331,7 @@ public void {operation}ByEvent(Integer aggregateId, {FieldType} {field}, Long {p
 }
 ```
 
-The `Long {publisher}Version` parameter is mandatory for every mutation that leaves the cached row in
+The `Long {publisher}Version` argument to the service method is mandatory for every mutation that leaves the cached row in
 place, and absent for one that removes it — see § "Advance the cached publisher version" below for
 which is which. Where the event carries several payload fields, they all sit between `aggregateId` and
 the version, which stays last before the `UnitOfWork`.
@@ -294,7 +344,7 @@ method a saga also reaches takes its command instead, and the ByEvent method bui
 caller holds ([`service.md`](service.md) § Copy-on-Write Rule). The load in the ByEvent method exists
 to evaluate the guard.
 
-**Why not call the saga `Functionalities` method from `EventProcessing`?** Saga methods set a semantic lock (`sagaState`) and trigger compensations; calling them from an event handler creates a circular saga loop (the saga emits another event → handler fires again → infinite loop). The `ByEvent` method sidesteps this by talking directly to the service layer.
+**Why not call the saga `Functionalities` method from an `@EventHandler`?** Saga methods set a semantic lock (`sagaState`) and trigger compensations; calling them from an event handler creates a circular saga loop (the saga emits another event → handler fires again → infinite loop). The `ByEvent` method sidesteps this by talking directly to the service layer.
 
 **Where the guard goes.** Put the `sagaState != NOT_IN_SAGA` check inside the `{operation}ByEvent` method **after the load** — not in the shared service method. If the guard lived in a service method that is also called from saga steps on the same aggregate, those saga steps would silently be skipped.
 
@@ -410,8 +460,9 @@ public class Invalidate{Consumer}Event extends Event {
 // In {Downstream}.getEventSubscriptions() — anchored to the cached {Consumer}'s aggregate id
 eventSubscriptions.add(new {Downstream}SubscribesInvalidate{Consumer}(this.get{Consumer}()));
 
-// In {Downstream}Functionalities — the § ByEvent sagaState guard shape
-public void invalidate{Consumer}ByEvent(Integer aggregateId) {
+// In {Downstream}Functionalities (@EventConsumer({Downstream}.class)) — the § ByEvent sagaState guard shape
+@EventHandler
+public void invalidate{Consumer}ByEvent(Integer aggregateId, Invalidate{Consumer}Event event) {
     SagaUnitOfWork unitOfWork = unitOfWorkService.createUnitOfWork();
     {Downstream} aggregate = ({Downstream}) unitOfWorkService.aggregateLoadAndRegisterRead(aggregateId, unitOfWork);
     if (!GenericSagaState.NOT_IN_SAGA.equals(((SagaAggregate) aggregate).getSagaState())) {

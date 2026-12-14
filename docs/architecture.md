@@ -40,9 +40,9 @@ Every application built on the simulator has four synchronous layers plus an asy
 
 ```
 Aggregate publishes event
-    → EventHandling polls for new events
-        → EventHandler invokes EventProcessing
-            → Update Functionality caches publisher state in consumer aggregate
+    → EventPoller polls for new events
+        → @EventHandler Functionalities.{operation}ByEvent(id, event)
+            caches publisher state in consumer aggregate
 ```
 
 ---
@@ -76,22 +76,16 @@ microservices/{serviceName}/
 │   ├── webapi/
 │   │   └── {Xxx}Controller.java
 │   ├── functionalities/
-│   │   └── {Xxx}Functionalities.java               (entry point / dispatch)
-│   ├── sagas/
-│   │   └── {Operation}FunctionalitySagas.java
-│   └── eventProcessing/                            ← optional: only if aggregate consumes events
-│       └── {Xxx}EventProcessing.java
+│   │   └── {Xxx}Functionalities.java               (entry point / dispatch; @EventHandler methods)
+│   └── sagas/
+│       └── {Operation}FunctionalitySagas.java
 └── notification/                                   ← optional: only if aggregate consumes events
-    ├── handling/
-    │   ├── {Xxx}EventHandling.java                 (polling loop)
-    │   └── handlers/
-    │       └── {Xxx}EventHandler.java             (single dispatcher - one per aggregate, not per event)
     └── subscribe/
         └── {Xxx}Subscribes{Event}.java
 ```
 
 **Optional directories:**
-- `coordination/eventProcessing/` and `notification/` are present only in aggregates that **consume events** from other services (e.g., Shipment). Aggregates that only **publish events** (e.g., Warehouse) omit both directories.
+- `notification/` is present only in aggregates that **consume events** from other services (e.g., Shipment). Aggregates that only **publish events** (e.g., Warehouse) omit it. A consumer's event handlers are `@EventHandler` methods on its `{Xxx}Functionalities` ([`concepts/events.md`](concepts/events.md) § Handling Events).
 
 ### `{Xxx}ServiceApplication.java`
 
@@ -138,8 +132,8 @@ Functionality (WorkflowFunctionality)
             publish domain events
 
       Async (~1 s poll interval)
-            EventHandling detects new events
-                [P2] EventProcessing → Update Functionality
+            EventPoller detects new events
+                [P2] @EventHandler Functionalities.{operation}ByEvent(id, event)
                     consumer aggregate caches publisher state
 ```
 
